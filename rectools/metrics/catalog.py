@@ -55,10 +55,7 @@ class CatalogCoverage(MetricAtK):
         float
             Value of metric (aggregated for all users).
         """
-        res = reco.loc[reco[Columns.Rank] <= self.k, Columns.Item].nunique()
-        if self.normalize:
-            return res / len(catalog)
-        return res
+        pass
 
 
 CatalogMetric = CatalogCoverage
@@ -91,4 +88,4 @@ def calc_catalog_metrics(
         Dictionary where keys are the same as keys in `metrics`
         and values are metric calculation results.
     """
-    return {metric_name: metric.calc(reco, catalog) for metric_name, metric in metrics.items()}
+    pass

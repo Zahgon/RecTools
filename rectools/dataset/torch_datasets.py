@@ -78,18 +78,6 @@ class DSSMTrainDataset(DSSMTrainDatasetBase):
                 "Make sure that all rows from interactions have at least 1 positive item"
             )
 
-    @classmethod
-    def from_dataset(cls: tp.Type[DSSMTrainDatasetT], dataset: Dataset) -> DSSMTrainDatasetT:
-        ui_matrix = dataset.get_user_item_matrix()
-
-        # We take hot here since this dataset is used for fit only
-        item_features = dataset.get_hot_item_features()
-        user_features = dataset.get_hot_user_features()
-        if item_features is None:
-            raise AttributeError("Item features attribute of dataset could not be None")
-        if user_features is None:
-            raise AttributeError("User features attribute of dataset could not be None")
-        return cls(items=item_features.get_sparse(), users=user_features.get_sparse(), interactions=ui_matrix)
 
     def __len__(self) -> int:
         return self.interactions.shape[0]
@@ -134,12 +122,6 @@ class DSSMItemDataset(DSSMItemDatasetBase):
     def __init__(self, items: sparse.csr_matrix):
         self.items = items
 
-    @classmethod
-    def from_dataset(cls: tp.Type[DSSMItemDatasetT], dataset: Dataset) -> DSSMItemDatasetT:
-        # We take all features here since this dataset is used for recommend only, not for fit
-        if dataset.item_features is not None:
-            return cls(dataset.item_features.get_sparse())
-        raise AttributeError("Item features attribute of dataset could not be None")
 
     def __len__(self) -> int:
         return self.items.shape[0]
@@ -189,20 +171,6 @@ class DSSMUserDataset(DSSMUserDatasetBase):
             self.users = users
             self.interactions = interactions
 
-    @classmethod
-    def from_dataset(
-        cls: tp.Type[DSSMUserDatasetT],
-        dataset: Dataset,
-        keep_users: tp.Optional[tp.Sequence[int]] = None,
-    ) -> DSSMUserDatasetT:
-        # We take all features here since this dataset is used for recommend only, not for fit
-        if dataset.user_features is not None:
-            return cls(
-                dataset.user_features.get_sparse(),
-                dataset.get_user_item_matrix(include_warm_users=True),
-                keep_users,
-            )
-        raise AttributeError("User features attribute of dataset could not be None")
 
     def __len__(self) -> int:
         return self.users.shape[0]

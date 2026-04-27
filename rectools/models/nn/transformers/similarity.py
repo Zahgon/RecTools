@@ -36,11 +36,11 @@ class SimilarityModuleBase(torch.nn.Module):
 
     def session_tower_forward(self, session_embs: torch.Tensor) -> torch.Tensor:
         """Forward pass for session tower."""
-        return session_embs
+        pass
 
     def item_tower_forward(self, item_embs: torch.Tensor) -> torch.Tensor:
         """Forward pass for item tower."""
-        return item_embs
+        pass
 
     def forward(
         self,
@@ -81,23 +81,8 @@ class DistanceSimilarityModule(SimilarityModuleBase):
 
         self.distance = Distance(distance)
 
-    def _get_full_catalog_logits(self, session_embs: torch.Tensor, item_embs: torch.Tensor) -> torch.Tensor:
-        logits = session_embs @ item_embs.T
-        return logits
 
-    def _get_pos_neg_logits(
-        self, session_embs: torch.Tensor, item_embs: torch.Tensor, candidate_item_ids: torch.Tensor
-    ) -> torch.Tensor:
-        # [batch_size, session_max_len, len(candidate_item_ids), n_factors]
-        pos_neg_embs = item_embs[candidate_item_ids]
-        # [batch_size, session_max_len,len(item_ids)]
-        logits = (pos_neg_embs @ session_embs.unsqueeze(-1)).squeeze(-1)
-        return logits
 
-    def _get_embeddings_norm(self, embeddings: torch.Tensor) -> torch.Tensor:
-        embedding_norm = torch.norm(embeddings, p=2, dim=-1, keepdim=True)
-        embeddings = embeddings / torch.max(embedding_norm, self.epsilon_cosine_dist.to(embeddings))
-        return embeddings
 
     def forward(
         self,
@@ -106,13 +91,7 @@ class DistanceSimilarityModule(SimilarityModuleBase):
         candidate_item_ids: tp.Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
         """Forward pass to get logits."""
-        if self.distance == Distance.COSINE:
-            session_embs = self._get_embeddings_norm(session_embs)
-            item_embs = self._get_embeddings_norm(item_embs)
-
-        if candidate_item_ids is None:
-            return self._get_full_catalog_logits(session_embs, item_embs)
-        return self._get_pos_neg_logits(session_embs, item_embs, candidate_item_ids)
+        pass
 
     def _recommend_u2i(
         self,
@@ -124,17 +103,4 @@ class DistanceSimilarityModule(SimilarityModuleBase):
         ui_csr_for_filter: tp.Optional[sparse.csr_matrix],
     ) -> InternalRecoTriplet:
         """Recommend to users."""
-        ranker = TorchRanker(
-            distance=self.distance,
-            device=item_embs.device,
-            subjects_factors=user_embs[user_ids],
-            objects_factors=item_embs,
-        )
-        user_ids_indices, all_reco_ids, all_scores = ranker.rank(
-            subject_ids=np.arange(len(user_ids)),  # n_rec_users
-            k=k,
-            filter_pairs_csr=ui_csr_for_filter,  # [n_rec_users x n_items + n_item_extra_tokens]
-            sorted_object_whitelist=sorted_item_ids_to_recommend,  # model_internal
-        )
-        all_user_ids = user_ids[user_ids_indices]
-        return all_user_ids, all_reco_ids, all_scores
+        pass

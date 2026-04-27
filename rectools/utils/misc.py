@@ -43,9 +43,7 @@ def pairwise(iterable: tp.Iterable[T]) -> tp.Iterable[tp.Tuple[T, T]]:
     >>> list(pairwise(range(4)))
     [(0, 1), (1, 2), (2, 3)]
     """
-    a, b = tee(iterable)
-    next(b, None)
-    return zip(a, b)
+    pass
 
 
 def log_at_base(arr: np.ndarray, base: float) -> np.ndarray:
@@ -69,7 +67,7 @@ def log_at_base(arr: np.ndarray, base: float) -> np.ndarray:
     >>> log_at_base(np.array([1, 2, 32]), 2)
     array([0., 1., 5.])
     """
-    return np.log(arr) / np.log(base)
+    pass
 
 
 AnyType = tp.Any
@@ -93,11 +91,7 @@ def _is_instance_of_type(obj: tp.Any, type_: AnyType) -> bool:
     bool
         Whether `type_` is type of `obj`.
     """
-    try:
-        check_type(obj, type_)
-        return True
-    except TypeCheckError:
-        return False
+    pass
 
 
 def is_instance(obj: tp.Any, types: tp.Union[AnyType, tp.Tuple[AnyType, ...]]) -> bool:
@@ -128,13 +122,7 @@ def is_instance(obj: tp.Any, types: tp.Union[AnyType, tp.Tuple[AnyType, ...]]) -
     >>> is_instance("abc", (Number, str))
     True
     """
-    if not isinstance(types, tuple):
-        types = (types,)
-
-    for type_ in types:
-        if _is_instance_of_type(obj, type_):
-            return True
-    return False
+    pass
 
 
 def select_by_type(
@@ -164,8 +152,7 @@ def select_by_type(
     >>> select_by_type({1: 10, 2: 0.5, 3: "abc", 4: [1, 2]}, (Number, str))
     {1: 10, 2: 0.5, 3: 'abc'}
     """
-    selected = {k: obj for k, obj in objects.items() if is_instance(obj, types)}
-    return selected
+    pass
 
 
 def import_object(path: str) -> tp.Any:
@@ -178,9 +165,7 @@ def import_object(path: str) -> tp.Any:
     >>> import_object("scipy.sparse.csr_matrix")
     <class 'scipy.sparse._csr.csr_matrix'>
     """
-    module_path, object_name = path.rsplit(".", maxsplit=1)
-    module = importlib.import_module(module_path)
-    return getattr(module, object_name)
+    pass
 
 
 def get_class_or_function_full_path(obj: tp.Union[tp.Type, tp.Callable]) -> str:
@@ -193,7 +178,7 @@ def get_class_or_function_full_path(obj: tp.Union[tp.Type, tp.Callable]) -> str:
     >>> get_class_or_function_full_path(csr_matrix)
     'scipy.sparse._csr.csr_matrix'
     """
-    return f"{obj.__module__}.{obj.__qualname__}"
+    pass
 
 
 def make_dict_flat(d: tp.Dict[str, tp.Any], sep: str = ".", parent_key: str = "") -> tp.Dict[str, tp.Any]:
@@ -220,14 +205,7 @@ def make_dict_flat(d: tp.Dict[str, tp.Any], sep: str = ".", parent_key: str = ""
     >>> make_dict_flat({"a": {"b": 1, "c": 2}, "d": 3})
     {'a.b': 1, 'a.c': 2, 'd': 3}
     """
-    items: tp.List[tp.Tuple[str, tp.Any]] = []
-    for k, v in d.items():
-        new_key = f"{parent_key}{sep}{k}" if parent_key else k
-        if isinstance(v, dict):
-            items.extend(make_dict_flat(v, sep=sep, parent_key=new_key).items())
-        else:
-            items.append((new_key, v))
-    return dict(items)
+    pass
 
 
 def unflatten_dict(d: tp.Dict[str, tp.Any], sep: str = ".") -> tp.Dict[str, tp.Any]:
@@ -251,11 +229,4 @@ def unflatten_dict(d: tp.Dict[str, tp.Any], sep: str = ".") -> tp.Dict[str, tp.A
     >>> unflatten_dict({'a.b': 1, 'a.c': 2, 'd': 3})
     {'a': {'b': 1, 'c': 2}, 'd': 3}
     """
-    result: tp.Dict[str, tp.Any] = {}
-    for key, value in d.items():
-        parts = key.split(sep)
-        current = result
-        for part in parts[:-1]:
-            current = current.setdefault(part, {})
-        current[parts[-1]] = value
-    return result
+    pass

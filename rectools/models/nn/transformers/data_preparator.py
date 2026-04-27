@@ -84,19 +84,7 @@ class SequenceDataset(TorchDataset):
         interactions : pd.DataFrame
             User-item interactions.
         """
-        cols_to_agg = [col for col in interactions.columns if col != Columns.User]
-        sessions = (
-            interactions.sort_values(Columns.Datetime, kind="stable")
-            .groupby(Columns.User, sort=sort_users)[cols_to_agg]
-            .agg(list)
-        )
-        sessions_items, weights = (
-            sessions[Columns.Item].to_list(),
-            sessions[Columns.Weight].to_list(),
-        )
-        extra_cols = [col for col in interactions.columns if col not in Columns.Interactions]
-        extras = {col: sessions[col].to_list() for col in extra_cols} if len(extra_cols) > 0 else None
-        return cls(sessions=sessions_items, weights=weights, extras=extras)
+        pass
 
 
 class TransformerDataPreparatorBase:  # pylint: disable=too-many-instance-attributes
@@ -173,119 +161,28 @@ class TransformerDataPreparatorBase:  # pylint: disable=too-many-instance-attrib
 
     def get_known_items_sorted_internal_ids(self) -> np.ndarray:
         """Return internal item ids from processed dataset in sorted order."""
-        return self.item_id_map.get_sorted_internal()[self.n_item_extra_tokens :]
+        pass
 
     def get_known_item_ids(self) -> np.ndarray:
         """Return external item ids from processed dataset in sorted order."""
-        return self.item_id_map.get_external_sorted_by_internal()[self.n_item_extra_tokens :]
+        pass
 
-    @staticmethod
-    def _ensure_kwargs_dict(actual_kwargs: tp.Optional[InitKwargs]) -> InitKwargs:
-        kwargs = {}
-        if actual_kwargs is not None:
-            kwargs = actual_kwargs
-        return kwargs
 
     @property
     def n_item_extra_tokens(self) -> int:
         """Return number of padding elements"""
-        return len(self.item_extra_tokens)
+        pass
 
-    @staticmethod
-    def _process_features_for_id_map(
-        raw_features: Features, raw_id_map: IdMap, id_map: IdMap, n_extra_tokens: int
-    ) -> Features:
-        raw_internal_ids = raw_id_map.convert_to_internal(id_map.get_external_sorted_by_internal()[n_extra_tokens:])
-        sorted_features = raw_features.take(raw_internal_ids)
-        n_features = sorted_features.values.shape[1]
-        dtype = sorted_features.values.dtype
-
-        if isinstance(raw_features, SparseFeatures):
-            extra_token_feature_values = sparse.csr_matrix((n_extra_tokens, n_features), dtype=dtype)
-            full_feature_values: sparse.scr_matrix = sparse.vstack(
-                [extra_token_feature_values, sorted_features.values], format="csr"
-            )
-            return SparseFeatures.from_iterables(values=full_feature_values, names=raw_features.names)
-
-        extra_token_feature_values = np.zeros((n_extra_tokens, n_features), dtype=dtype)
-        full_feature_values = np.vstack([extra_token_feature_values, sorted_features.values])
-        return DenseFeatures.from_iterables(values=full_feature_values, names=raw_features.names)
 
     def _filter_train_interactions(self, train_interactions: pd.DataFrame) -> pd.DataFrame:
         """Filter train interactions."""
-        user_stats = train_interactions[Columns.User].value_counts()
-        users = user_stats[user_stats >= self.train_min_user_interactions].index
-        train_interactions = train_interactions[(train_interactions[Columns.User].isin(users))]
-        train_interactions = (
-            train_interactions.sort_values(Columns.Datetime, kind="stable")
-            .groupby(Columns.User, sort=False)
-            .tail(self.session_max_len + self.train_session_max_len_addition)
-        )
-        return train_interactions
+        pass
 
-    def _convert_to_unix_ts(self, datetime: pd.Series) -> pd.Series:
-        return (datetime.values.astype("int64") / 10**9).astype("int64")
 
     def process_dataset_train(self, dataset: Dataset) -> None:
         """Process train dataset and save data."""
-        extra_cols = False if self.extra_cols is None else self.extra_cols
-        raw_interactions = dataset.get_raw_interactions(include_extra_cols=extra_cols)
-        if self.add_unix_ts:
-            raw_interactions["unix_ts"] = self._convert_to_unix_ts(raw_interactions[Columns.Datetime])
+        pass
 
-        # Exclude val interaction targets from train if needed
-        interactions = raw_interactions
-        if self.get_val_mask_func is not None:
-            val_mask = self.get_val_mask_func(
-                raw_interactions, **self._ensure_kwargs_dict(self.get_val_mask_func_kwargs)
-            )
-            interactions = raw_interactions[~val_mask]
-            interactions.reset_index(drop=True, inplace=True)
-
-        # Filter train interactions
-        interactions = self._filter_train_interactions(interactions)
-
-        # Prepare id maps
-        user_id_map = IdMap.from_values(interactions[Columns.User].values)
-        item_id_map = IdMap.from_values(self.item_extra_tokens)
-        item_id_map = item_id_map.add_ids(interactions[Columns.Item])
-
-        # Prepare item features
-        item_features = None
-        if dataset.item_features is not None:
-            item_features = self._process_features_for_id_map(
-                dataset.item_features, dataset.item_id_map, item_id_map, self.n_item_extra_tokens
-            )
-
-        # Prepare train dataset
-        # User features are dropped for now because model doesn't support them
-        final_interactions = Interactions.from_raw(
-            interactions,
-            user_id_map,
-            item_id_map,
-            keep_extra_cols=True,
-        )
-        self.train_dataset = Dataset(user_id_map, item_id_map, final_interactions, item_features=item_features)
-        self.item_id_map = self.train_dataset.item_id_map
-        self._init_extra_token_ids()
-
-        # Define val interactions
-        if self.get_val_mask_func is not None:
-            val_targets = raw_interactions[val_mask]
-            val_targets = val_targets[
-                (val_targets[Columns.User].isin(user_id_map.external_ids))
-                & (val_targets[Columns.Item].isin(item_id_map.external_ids))
-            ]
-            val_interactions = interactions[interactions[Columns.User].isin(val_targets[Columns.User].unique())].copy()
-            val_interactions[Columns.Weight] = 0
-            val_interactions = pd.concat([val_interactions, val_targets], axis=0)
-            self.val_interactions = Interactions.from_raw(
-                val_interactions, user_id_map, item_id_map, keep_extra_cols=True
-            ).df
-
-    def _init_extra_token_ids(self) -> None:
-        extra_token_ids = self.item_id_map.convert_to_internal(self.item_extra_tokens)
-        self.extra_token_ids = dict(zip(self.item_extra_tokens, extra_token_ids))
 
     def get_dataloader_train(self) -> DataLoader:
         """
@@ -296,15 +193,7 @@ class TransformerDataPreparatorBase:  # pylint: disable=too-many-instance-attrib
         DataLoader
             Train dataloader.
         """
-        sequence_dataset = SequenceDataset.from_interactions(self.train_dataset.interactions.df)
-        train_dataloader = DataLoader(
-            sequence_dataset,
-            collate_fn=self._collate_fn_train,
-            batch_size=self.batch_size,
-            num_workers=self.dataloader_num_workers,
-            shuffle=self.shuffle_train,
-        )
-        return train_dataloader
+        pass
 
     def get_dataloader_val(self) -> tp.Optional[DataLoader]:
         """
@@ -315,18 +204,7 @@ class TransformerDataPreparatorBase:  # pylint: disable=too-many-instance-attrib
         Optional(DataLoader)
             Validation dataloader.
         """
-        if self.val_interactions is None:
-            return None
-
-        sequence_dataset = SequenceDataset.from_interactions(self.val_interactions)
-        val_dataloader = DataLoader(
-            sequence_dataset,
-            collate_fn=self._collate_fn_val,
-            batch_size=self.batch_size,
-            num_workers=self.dataloader_num_workers,
-            shuffle=False,
-        )
-        return val_dataloader
+        pass
 
     def get_dataloader_recommend(self, dataset: Dataset, batch_size: int) -> DataLoader:
         """
@@ -337,19 +215,7 @@ class TransformerDataPreparatorBase:  # pylint: disable=too-many-instance-attrib
         DataLoader
             Recommend dataloader.
         """
-        # Recommend dataloader should return interactions sorted by user ids.
-        # User ids here are internal user ids in dataset.interactions.df that was prepared for recommendations.
-        # Sorting sessions by user ids will ensure that these ids will also be correct indexes in user embeddings matrix
-        # that will be returned by the net.
-        sequence_dataset = SequenceDataset.from_interactions(interactions=dataset.interactions.df, sort_users=True)
-        recommend_dataloader = DataLoader(
-            sequence_dataset,
-            batch_size=batch_size,
-            collate_fn=self._collate_fn_recommend,
-            num_workers=self.dataloader_num_workers,
-            shuffle=False,
-        )
-        return recommend_dataloader
+        pass
 
     def transform_dataset_u2i(
         self,
@@ -382,46 +248,7 @@ class TransformerDataPreparatorBase:  # pylint: disable=too-many-instance-attrib
             Final user_id_map is an enumerated list of supported (filtered) target users.
             Final item_id_map is model item_id_map constructed during training.
         """
-        # Filter interactions in dataset internal ids
-        required_cols = Columns.Interactions
-        if self.extra_cols is not None:
-            required_cols = required_cols + self.extra_cols
-        interactions = dataset.interactions.df[required_cols]
-        users_internal = dataset.user_id_map.convert_to_internal(users, strict=False)
-        items_internal = dataset.item_id_map.convert_to_internal(self.get_known_item_ids(), strict=False)
-        interactions = interactions[interactions[Columns.User].isin(users_internal)]
-        interactions = interactions[interactions[Columns.Item].isin(items_internal)]
-
-        # Convert to external ids
-        interactions[Columns.Item] = dataset.item_id_map.convert_to_external(interactions[Columns.Item])
-        interactions[Columns.User] = dataset.user_id_map.convert_to_external(interactions[Columns.User])
-
-        # Prepare new user id mapping
-        rec_user_id_map = IdMap.from_values(interactions[Columns.User])
-
-        if context is not None:
-            if not pd.Series(users).isin(context[Columns.User].unique()).all():
-                raise ValueError("No context for some target users")
-            if context.duplicated(subset=Columns.User).any():
-                raise ValueError(
-                    "Duplicated user entries found in context. Each user must have exactly one context row."
-                )
-            context[Columns.Item] = PADDING_VALUE  # External index pad element
-            context = context[context[Columns.User].isin(interactions[Columns.User].unique())]
-            interactions = pd.concat([interactions, context])
-        if self.add_unix_ts:
-            interactions["unix_ts"] = self._convert_to_unix_ts(interactions[Columns.Datetime])
-        # Construct dataset
-        # For now features are dropped because model doesn't support them on inference
-        n_filtered = len(users) - rec_user_id_map.size
-        if n_filtered > 0:
-            explanation = f"""{n_filtered} target users were considered cold because of missing known items"""
-            warnings.warn(explanation)
-        filtered_interactions = Interactions.from_raw(
-            interactions, rec_user_id_map, self.item_id_map, keep_extra_cols=True
-        )
-        filtered_dataset = Dataset(rec_user_id_map, self.item_id_map, filtered_interactions)
-        return filtered_dataset
+        pass
 
     def transform_dataset_i2i(self, dataset: Dataset) -> Dataset:
         """
@@ -441,14 +268,7 @@ class TransformerDataPreparatorBase:  # pylint: disable=too-many-instance-attrib
             Final user_id_map is the same as dataset original.
             Final item_id_map is model item_id_map constructed during training.
         """
-        extra_cols = False if self.extra_cols is None else self.extra_cols
-        interactions = dataset.get_raw_interactions(include_extra_cols=extra_cols)
-        interactions = interactions[interactions[Columns.Item].isin(self.get_known_item_ids())]
-        filtered_interactions = Interactions.from_raw(
-            interactions, dataset.user_id_map, self.item_id_map, keep_extra_cols=True
-        )
-        filtered_dataset = Dataset(dataset.user_id_map, self.item_id_map, filtered_interactions)
-        return filtered_dataset
+        pass
 
     def _collate_fn_train(
         self,

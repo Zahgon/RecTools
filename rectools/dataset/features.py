@@ -62,10 +62,6 @@ class DenseFeatures:
     values: np.ndarray = attr.ib()
     names: tp.Tuple[str, ...] = attr.ib()
 
-    @names.validator
-    def _check_names_length(self, _: str, value: tp.Tuple[str]) -> None:
-        if len(value) != self.values.shape[1]:
-            raise ValueError(f"Number of features is {self.values.shape[1]}, but number of names is {len(value)}")
 
     @classmethod
     def from_iterables(cls, values: tp.Iterable[tp.Iterable[float]], names: tp.Iterable[str]) -> "DenseFeatures":
@@ -84,10 +80,7 @@ class DenseFeatures:
         -------
         DenseFeatures
         """
-        return cls(
-            values=np.asarray(values, dtype=np.float32),
-            names=tuple(names),
-        )
+        pass
 
     @classmethod
     def from_dataframe(cls, df: pd.DataFrame, id_map: IdMap, id_col: str = "id") -> "DenseFeatures":
@@ -111,35 +104,15 @@ class DenseFeatures:
         -------
         DenseFeatures
         """
-        extern_ids = df[id_col]
-        df_ids = set(df[id_col].values)
-        if len(df_ids) != len(df):
-            raise ValueError("Ids in dataframe must be unique")
-
-        map_ids = set(id_map.external_ids)
-        if df_ids - map_ids:
-            raise UnknownIdError("All ids in `df` must be present in `id_map`")
-
-        if map_ids - df_ids:
-            raise AbsentIdError("In `df` must be present all ids from `id_map`")
-
-        features = df.drop(columns=id_col)
-        values = features.values
-        names = features.columns
-
-        inner_ids = extern_ids.map(id_map.to_internal)
-        sorter = np.argsort(inner_ids)
-        values = values[sorter]
-
-        return cls.from_iterables(values, names)
+        pass
 
     def get_dense(self) -> np.ndarray:
         """Return values in dense format."""
-        return self.values
+        pass
 
     def get_sparse(self) -> sparse.csr_matrix:
         """Return values in sparse format."""
-        return sparse.csr_matrix(self.values)
+        pass
 
     def take(self, ids: InternalIds) -> "DenseFeatures":
         """
@@ -155,10 +128,7 @@ class DenseFeatures:
         DenseFeatures
 
         """
-        return DenseFeatures(
-            values=self.values[ids],
-            names=self.names,
-        )
+        pass
 
     def __len__(self) -> int:
         """Return number of objects."""
@@ -220,10 +190,6 @@ class SparseFeatures:
     values: sparse.csr_matrix = attr.ib()
     names: tp.Tuple[SparseFeatureName, ...] = attr.ib()
 
-    @names.validator
-    def _check_names_length(self, _: str, value: tp.Tuple[str]) -> None:
-        if len(value) != self.values.shape[1]:
-            raise ValueError(f"Number of features is {self.values.shape[1]}, but number of names is {len(value)}")
 
     @classmethod
     def from_iterables(
@@ -245,10 +211,7 @@ class SparseFeatures:
         -------
         SparseFeatures
         """
-        return cls(
-            values=values.astype(np.float32),
-            names=tuple(names),
-        )
+        pass
 
     @classmethod
     def from_flatten(
@@ -341,92 +304,17 @@ class SparseFeatures:
         -------
         SparseFeatures
         """
-        required_columns = {id_col, feature_col, value_col}
-        actual_columns = set(df.columns)
-        if not actual_columns >= required_columns:
-            raise KeyError(f"Missed columns {required_columns - actual_columns}")
+        pass
 
-        try:
-            ids = id_map.convert_to_internal(df[id_col])
-        except KeyError:
-            raise UnknownIdError("All ids in `df` must be present in `id_map`")
-        try:
-            weights = df[weight_col].values.astype(float) if weight_col in df else 1
-        except ValueError:
-            raise TypeError("Weights must be numeric")
 
-        df = pd.DataFrame({"id": ids, "feature": df[feature_col], "value": df[value_col], "weight": weights})
-
-        all_features = df["feature"].unique()
-        direct_features = set(all_features) - set(cat_features)
-
-        csr_direct, names_direct = cls._make_direct_features(df, direct_features, id_map.internal_ids.size)
-        csrs = [csr_direct]
-        names_all = names_direct
-
-        for cat_feature in cat_features:
-            csr, names = cls._make_cat_feature(df, cat_feature, id_map.internal_ids.size)
-            csrs.append(csr)
-            names_all.extend(names)
-
-        csr = sparse.hstack(csrs, format="csr")
-        csr.sum_duplicates()
-
-        return cls.from_iterables(csr, names_all)
-
-    @classmethod
-    def _make_direct_features(
-        cls,
-        df: pd.DataFrame,
-        features: tp.Collection[tp.Any],
-        n_objects: int,
-    ) -> tp.Tuple[sparse.csr_matrix, tp.List[SparseFeatureName]]:
-        df = df.query("feature in @features")
-        features_map = IdMap.from_values(df["feature"].unique())
-        try:
-            values = df["value"].values.astype(np.float32)
-        except ValueError:
-            raise TypeError("Values of direct features must be numeric")
-        csr = sparse.csr_matrix(
-            (
-                values * df["weight"],
-                (
-                    df["id"],
-                    df["feature"].map(features_map.to_internal).values,
-                ),
-            ),
-            shape=(n_objects, len(features)),
-        )
-        names = [(feature, DIRECT_FEATURE_VALUE) for feature in features_map.get_external_sorted_by_internal()]
-        return csr, names
-
-    @classmethod
-    def _make_cat_feature(
-        cls,
-        df: pd.DataFrame,
-        feature: str,
-        n_objects: int,
-    ) -> tp.Tuple[sparse.csr_matrix, tp.List[SparseFeatureName]]:
-        df = df.query("feature == @feature")
-        unq_feature_values = df["value"].unique()
-        n_unq_values = len(unq_feature_values)
-        ids = np.arange(n_unq_values)
-        value_map = pd.Series(ids, index=unq_feature_values)
-        csr = sparse.csr_matrix(
-            (np.ones(len(df)) * df["weight"], (df["id"], df["value"].map(value_map))),
-            shape=(n_objects, n_unq_values),
-        )
-        names = [(feature, value) for value in value_map.index.values[np.argsort(value_map.values)]]
-        return csr, names
 
     def get_dense(self) -> np.ndarray:
         """Return values in dense format."""
-        warnings.warn("Converting sparse features to dense array may cause MemoryError")
-        return self.values.toarray()
+        pass
 
     def get_sparse(self) -> sparse.csr_matrix:
         """Return values in sparse format."""
-        return self.values
+        pass
 
     def take(self, ids: InternalIds) -> "SparseFeatures":
         """
@@ -441,10 +329,7 @@ class SparseFeatures:
         -------
         SparseFeatures
         """
-        return SparseFeatures(
-            values=self.values[ids],
-            names=self.names,
-        )
+        pass
 
     def __len__(self) -> int:
         """Return number of objects."""
@@ -453,19 +338,16 @@ class SparseFeatures:
     @property
     def cat_col_mask(self) -> np.ndarray:
         """Mask that identifies category columns in feature values sparse matrix."""
-        return np.array([feature_name[1] != DIRECT_FEATURE_VALUE for feature_name in self.names])
+        pass
 
     @property
     def cat_feature_indices(self) -> np.ndarray:
         """Category columns indices in feature values sparse matrix."""
-        return np.arange(len(self.names))[self.cat_col_mask]
+        pass
 
     def get_cat_features(self) -> "SparseFeatures":
         """Return `SparseFeatures` only with categorical features."""
-        return SparseFeatures(
-            values=self.values[:, self.cat_feature_indices],
-            names=tuple(map(self.names.__getitem__, self.cat_feature_indices)),
-        )
+        pass
 
 
 Features = tp.Union[DenseFeatures, SparseFeatures]

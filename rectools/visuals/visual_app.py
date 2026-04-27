@@ -91,193 +91,26 @@ class AppDataStorage:
         AppDataStorage
             Data storage class for visualisation widgets.
         """
-        id_col = Columns.User if is_u2i else Columns.TargetItem
+        pass
 
-        selected_requests = cls._validate_selected_requests(selected_requests, is_u2i, n_random_requests)
-
-        if n_random_requests > 0:
-            selected_requests = cls._fill_requests_with_random(selected_requests, n_random_requests, id_col, reco)
-
-        if isinstance(reco, pd.DataFrame):
-            if Columns.Model not in reco.columns:
-                raise KeyError("Missing `{Columns.Model}` column in `reco` DataFrame")
-            reco = cls._df_to_tables_dict(reco, Columns.Model)
-        cls._check_columns_present_in_reco(reco=reco, id_col=id_col)
-
-        if Columns.Item not in item_data:
-            raise KeyError(f"Missed {Columns.Item} column in item_data")
-
-        if interactions is not None and not is_u2i:
-            raise ValueError("For i2i reco you must not specify interactions")
-        if interactions is None:
-            if is_u2i:
-                raise ValueError("For u2i reco you must specify interactions")
-            interactions = cls._prepare_interactions_for_i2i(reco=reco)
-
-        grouped_interactions = cls._group_interactions(
-            interactions=interactions,
-            selected_requests=selected_requests,
-            id_col=id_col,
-            item_data=item_data,
-        )
-        grouped_reco = cls._group_reco(
-            reco=reco,
-            selected_requests=selected_requests,
-            id_col=id_col,
-            item_data=item_data,
-        )
-        return cls(
-            id_col=id_col,
-            is_u2i=is_u2i,
-            selected_requests=selected_requests,
-            grouped_interactions=grouped_interactions,
-            grouped_reco=grouped_reco,
-        )
-
-    @classmethod
-    def _validate_selected_requests(
-        cls, selected_requests: tp.Optional[tp.Dict[tp.Hashable, ExternalId]], is_u2i: bool, n_random_requests: int
-    ) -> tp.Dict[tp.Hashable, ExternalId]:
-        if not selected_requests:
-            if n_random_requests == 0:
-                requests = "users" if is_u2i else "items"
-                raise ValueError(f"Please specify `n_random_{requests}` > 0 or provide `selected_{requests}`")
-            return {}
-        return selected_requests
 
     @property
     def request_names(self) -> tp.List[tp.Hashable]:
         """Names of selected requests for comparison"""
-        return list(self.selected_requests.keys())
+        pass
 
     @property
     def model_names(self) -> tp.List[tp.Hashable]:
         """Names of recommendation models for comparison"""
-        return list(self.grouped_reco.keys())
+        pass
 
-    @classmethod
-    def _fill_requests_with_random(
-        cls,
-        selected_requests: tp.Dict[tp.Hashable, ExternalId],
-        n_random_requests: int,
-        id_col: str,
-        reco: TablesDict,
-    ) -> tp.Dict[tp.Hashable, ExternalId]:
 
-        # Leave only those ids that were not predefined by user
-        all_ids = [model_reco[id_col].unique() for model_reco in reco.values()]
-        unique_ids = pd.unique(np.hstack(all_ids))
-        selected_ids = np.array(list(selected_requests.values()))
-        selected_mask = fast_isin(unique_ids, selected_ids)
-        selecting_from = unique_ids[~selected_mask]
 
-        num_selecting = min(len(selecting_from), n_random_requests)
-        new_ids = np.random.choice(selecting_from, num_selecting, replace=False)
-        res = selected_requests.copy()
-        new_requests: tp.Dict[tp.Hashable, ExternalId] = {f"random_{i + 1}": new_id for i, new_id in enumerate(new_ids)}
-        res.update(new_requests)
-        return res
 
-    @classmethod
-    def _group_interactions(
-        cls,
-        interactions: pd.DataFrame,
-        selected_requests: tp.Dict[tp.Hashable, ExternalId],
-        id_col: str,
-        item_data: tp.Optional[pd.DataFrame] = None,
-    ) -> TablesDict:
-        selected_interactions = interactions[interactions[id_col].isin(selected_requests.values())]
-        if item_data is not None:
-            selected_interactions = selected_interactions.merge(item_data, how="left", on="item_id")
-        prepared_interactions = {}
-        for request_name, request_id in selected_requests.items():
-            prepared_interactions[request_name] = selected_interactions[
-                selected_interactions[id_col] == request_id
-            ].drop(columns=[id_col])
-        return prepared_interactions
 
-    @classmethod
-    def _group_reco(
-        cls,
-        reco: TablesDict,
-        selected_requests: tp.Dict[tp.Hashable, ExternalId],
-        id_col: str,
-        item_data: tp.Optional[pd.DataFrame] = None,
-        drop_na_reco_cols: bool = False,
-    ) -> tp.Dict[tp.Hashable, TablesDict]:
-        prepared_reco = {}
-        for model_name, model_reco in reco.items():
-            selected_reco = model_reco[model_reco[id_col].isin(selected_requests.values())]
-            prepared_model_reco = {}
-            for request_name, request_id in selected_requests.items():
-                request_reco = (
-                    selected_reco[selected_reco[id_col] == request_id].drop(columns=[id_col]).reset_index(drop=True)
-                )
-                if drop_na_reco_cols:
-                    request_reco = request_reco.dropna(axis=1, how="all")
-                if item_data is not None:
-                    request_reco = item_data.merge(
-                        request_reco,
-                        how="right",
-                        on="item_id",
-                        suffixes=["_item", "_reco"],
-                    )
-                prepared_model_reco[request_name] = request_reco
-            prepared_reco[model_name] = prepared_model_reco
-        return prepared_reco
 
-    @classmethod
-    def _ungroup_reco(
-        cls,
-        grouped_reco: tp.Dict[tp.Hashable, TablesDict],
-        selected_requests: tp.Dict[tp.Hashable, ExternalId],
-        id_col: str,
-    ) -> pd.DataFrame:
-        res = []
-        for model_name, prepared_model_reco in grouped_reco.items():
-            for request_name, request_reco in prepared_model_reco.items():
-                df = request_reco.copy()
-                df[id_col] = selected_requests[request_name]
-                df[Columns.Model] = model_name
-                res.append(df)
-        return pd.concat(res, axis=0, sort=False).reset_index(drop=True)
 
-    @classmethod
-    def _ungroup_interactions(
-        cls,
-        grouped_interactions: TablesDict,
-        selected_requests: tp.Dict[tp.Hashable, ExternalId],
-        id_col: str,
-    ) -> pd.DataFrame:
-        res = []
-        for request_name, request_interactions in grouped_interactions.items():
-            df = request_interactions.copy()
-            df[id_col] = selected_requests[request_name]
-            res.append(df)
-        return pd.concat(res, axis=0, sort=False).reset_index(drop=True)
 
-    @classmethod
-    def _check_columns_present_in_reco(cls, reco: TablesDict, id_col: str) -> None:
-        required_columns = {id_col, Columns.Item}
-        for model_name, model_reco in reco.items():
-            actual_columns = set(model_reco.columns)
-            if not actual_columns >= required_columns:
-                raise KeyError(f"Missed columns {required_columns - actual_columns} in {model_name} recommendations df")
-
-    @classmethod
-    def _prepare_interactions_for_i2i(cls, reco: TablesDict) -> pd.DataFrame:
-        request_ids = set()
-        for reco_df in reco.values():
-            request_ids.update(set(reco_df[Columns.TargetItem].unique()))
-        interactions = pd.DataFrame({Columns.TargetItem: list(request_ids), Columns.Item: list(request_ids)})
-        return interactions
-
-    @classmethod
-    def _df_to_tables_dict(cls, df: pd.DataFrame, key_col: str) -> TablesDict:
-        res = {}
-        for key, grouped_df in df.groupby(key_col):
-            res[key] = grouped_df.drop(columns=[key_col]).reset_index(drop=True)
-        return res
 
     def save(self, folder_name: str, overwrite: bool = False) -> None:
         """Save stored data for `VisualApp` widgets. This method is not meant to be used
@@ -290,19 +123,7 @@ class AppDataStorage:
         overwrite : bool, default ``False``
             Allow to overwrite in the folder files if they already exist.
         """
-        interactions_df = self._ungroup_interactions(
-            grouped_interactions=self.grouped_interactions, selected_requests=self.selected_requests, id_col=self.id_col
-        )
-        reco_df = self._ungroup_reco(
-            grouped_reco=self.grouped_reco, selected_requests=self.selected_requests, id_col=self.id_col
-        )
-        requests_df = pd.Series(self.selected_requests, name=REQUEST_IDS_COL)
-
-        Path(folder_name).mkdir(parents=True, exist_ok=True)
-        mode = "w" if overwrite else "x"
-        interactions_df.to_csv(Path(folder_name, StorageFiles.Interactions), index=False, mode=mode)
-        reco_df.to_csv(Path(folder_name, StorageFiles.Recommendations), index=False, mode=mode)
-        requests_df.to_csv(Path(folder_name, StorageFiles.Requests), index_label=REQUEST_NAMES_COL, mode=mode)
+        pass
 
     @classmethod
     def load(cls, folder_name: str) -> "AppDataStorage":
@@ -319,46 +140,7 @@ class AppDataStorage:
         AppDataStorage
             Data storage class for visualisation widgets.
         """
-        interactions = pd.read_csv(Path(folder_name, StorageFiles.Interactions))
-        reco = pd.read_csv(Path(folder_name, StorageFiles.Recommendations))
-        selected_requests_df = pd.read_csv(Path(folder_name, StorageFiles.Requests), index_col=REQUEST_NAMES_COL)
-        selected_requests = selected_requests_df[REQUEST_IDS_COL].to_dict()
-
-        if Columns.TargetItem in interactions.columns and Columns.User in interactions.columns:
-            raise ValueError(
-                """Unable to create VisualApp. Saved interactions have both columns:
-                {Columns.TargetItem} and {Columns.User}"""
-            )
-
-        if Columns.User in interactions.columns:
-            is_u2i = True
-            id_col = Columns.User
-        elif Columns.TargetItem in interactions.columns:
-            is_u2i = False
-            id_col = Columns.TargetItem
-        else:
-            raise ValueError(
-                """Unable to create VisualApp. Saved interactions don't have any of the columns:
-                {Columns.TargetItem} or {Columns.User}"""
-            )
-
-        grouped_interactions = cls._group_interactions(
-            interactions=interactions, selected_requests=selected_requests, id_col=id_col
-        )
-
-        reco_dict = cls._df_to_tables_dict(reco, Columns.Model)
-        # We need to drop na cols from reco dfs because they could have appeared during pd.concat when saving
-        grouped_reco = cls._group_reco(
-            reco=reco_dict, selected_requests=selected_requests, id_col=id_col, drop_na_reco_cols=True
-        )
-
-        return cls(
-            selected_requests=selected_requests,
-            is_u2i=is_u2i,
-            id_col=id_col,
-            grouped_interactions=grouped_interactions,
-            grouped_reco=grouped_reco,
-        )
+        pass
 
 
 class VisualAppBase:
@@ -386,91 +168,26 @@ class VisualAppBase:
         if auto_display:
             self.display()
 
-    def _convert_to_html(self, df: pd.DataFrame) -> str:
-        html_repr = (
-            df.to_html(
-                escape=False,
-                index=False,
-                formatters=self.formatters,
-                max_rows=self.rows_limit,
-                border=0,
-            )
-            .replace("<td>", '<td align="center">')
-            .replace("<th>", f'<th style="text-align: center; min-width: {self.min_width}px;">')
-        )
-        return html_repr
 
     def _display_interactions(self, request_name: str) -> None:
         """Display viewed items for `request_name`"""
-        items_tab = widgets.Tab()
-        df = self.data_storage.grouped_interactions[request_name]
-        items_tab.children = [widgets.HTML(value=self._convert_to_html(df))]
-        items_tab.set_title(index=0, title="Interactions")
-        display(items_tab)
+        pass
 
     def _display_recommendations(self, request_name: str, model_name: str) -> None:
         """Display recommended items for `request_name` from model `model_name`"""
-        items_tab = widgets.Tab()
-        df = self.data_storage.grouped_reco[model_name][request_name]
-        items_tab.children = [widgets.HTML(value=self._convert_to_html(df))]
-        items_tab.set_title(index=0, title="Recommended")
-        display(items_tab)
+        pass
 
     def _display_request_id(self, request_name: str) -> None:
         """Display request_id for `request_name`"""
-        request_id = self.data_storage.selected_requests[request_name]
-        display(widgets.HTML(value=f"{self.data_storage.id_col}: {request_id}"))
+        pass
 
     def _display_model_name(self, model_name: str) -> None:
         """Display model_name"""
-        display(widgets.HTML(value=f"Model name: {model_name}"))
+        pass
 
     def display(self) -> None:
         """Display full VisualApp widget"""
-        request_name_selection = widgets.ToggleButtons(
-            options=self.data_storage.request_names,
-            description="Target:",
-            disabled=False,
-            button_style="warning",
-        )
-        # ToggleButtons in ipywidgets have very limited support for styling.
-        # Picking specific background colors for buttons is not supported. Currently we are using
-        # the `button_style` option to pick the appearance of buttons from pre-defined styles.
-        # There are very limited options to choose from (e.g. `success`, `warning`, etc.)
-        # See https://ipywidgets.readthedocs.io/en/latest/examples/Widget%20Styling.html.
-        # Possible hacks are:
-        # https://stackoverflow.com/questions/68643117/python-ipywidgets-togglebutton-style-color
-        # https://stackoverflow.com/questions/72504234/styling-ipywidgets-accordion-panels-individually
-
-        request_id_output = widgets.interactive_output(
-            self._display_request_id, {"request_name": request_name_selection}
-        )
-        interactions_output = widgets.interactive_output(
-            self._display_interactions, {"request_name": request_name_selection}
-        )
-        model_selection = widgets.ToggleButtons(
-            options=self.data_storage.model_names,
-            description="Model:",
-            disabled=False,
-            button_style="success",
-        )
-        model_name_output = widgets.interactive_output(self._display_model_name, {"model_name": model_selection})
-        reco_output = widgets.interactive_output(
-            self._display_recommendations, {"request_name": request_name_selection, "model_name": model_selection}
-        )
-
-        display(
-            widgets.VBox(
-                [
-                    request_name_selection,
-                    request_id_output,
-                    interactions_output,
-                    model_selection,
-                    model_name_output,
-                    reco_output,
-                ]
-            )
-        )
+        pass
 
     def save(self, folder_name: str, overwrite: bool = False) -> None:
         """Save stored data to re-create widgets when necessary. Use `VisualAppBase.load`
@@ -483,7 +200,7 @@ class VisualAppBase:
         overwrite : bool, default ``False``
             Allow to overwrite in the folder files if they already exist.
         """
-        self.data_storage.save(folder_name, overwrite)
+        pass
 
     @classmethod
     def load(
@@ -520,15 +237,7 @@ class VisualAppBase:
         VisualAppBase
             Jupyter widgets for recommendations visualization.
         """
-        data_storage = AppDataStorage.load(folder_name=folder_name)
-
-        return cls(
-            data_storage=data_storage,
-            auto_display=auto_display,
-            formatters=formatters,
-            rows_limit=rows_limit,
-            min_width=min_width,
-        )
+        pass
 
 
 class VisualApp(VisualAppBase):
@@ -668,21 +377,7 @@ class VisualApp(VisualAppBase):
         ...     auto_display=False
         ... )
         """
-        data_storage = AppDataStorage.from_raw(
-            interactions=interactions,
-            reco=reco,
-            selected_requests=selected_users,
-            item_data=item_data,
-            is_u2i=True,
-            n_random_requests=n_random_users,
-        )
-        return cls(
-            data_storage=data_storage,
-            auto_display=auto_display,
-            formatters=formatters,
-            rows_limit=rows_limit,
-            min_width=min_width,
-        )
+        pass
 
 
 class ItemToItemVisualApp(VisualAppBase):
@@ -809,17 +504,4 @@ class ItemToItemVisualApp(VisualAppBase):
         ...     auto_display=False
         ... )
         """
-        data_storage = AppDataStorage.from_raw(
-            reco=reco,
-            selected_requests=selected_items,
-            item_data=item_data,
-            is_u2i=False,
-            n_random_requests=n_random_items,
-        )
-        return cls(
-            data_storage=data_storage,
-            auto_display=auto_display,
-            formatters=formatters,
-            rows_limit=rows_limit,
-            min_width=min_width,
-        )
+        pass

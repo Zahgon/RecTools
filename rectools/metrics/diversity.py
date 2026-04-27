@@ -125,35 +125,7 @@ class IntraListDiversity(MetricAtK):
         -------
         ILDFitted
         """
-        cls._check(reco)
-
-        recommendations = reco.loc[reco[Columns.Rank] <= k_max]
-        users = recommendations[Columns.User].unique()
-
-        recommended_items_paired = (
-            recommendations.groupby(Columns.User)[Columns.Item]
-            .apply(lambda x: list(combinations(x, 2)))
-            .reset_index()
-            .explode(Columns.Item)
-            .rename(columns={Columns.Item: "item_pair"})
-            .dropna()
-        )
-        recommended_item_ranks_paired = (
-            recommendations.groupby(Columns.User)[Columns.Rank]
-            .apply(lambda x: list(combinations(x, 2)))
-            .reset_index()
-            .explode(Columns.Rank)
-            .rename(columns={Columns.Rank: "rank_pair"})
-            .dropna()
-        )
-
-        recommended_items_paired["item_0"] = recommended_items_paired["item_pair"].map(lambda pair: pair[0])
-        recommended_items_paired["item_1"] = recommended_items_paired["item_pair"].map(lambda pair: pair[1])
-        recommended_items_paired["rank_0"] = recommended_item_ranks_paired["rank_pair"].map(lambda pair: pair[0])
-        recommended_items_paired["rank_1"] = recommended_item_ranks_paired["rank_pair"].map(lambda pair: pair[1])
-        del recommended_item_ranks_paired, recommended_items_paired["item_pair"]
-
-        return ILDFitted(recommended_items_paired, users)
+        pass
 
     def calc_per_user_from_fitted(self, fitted: ILDFitted) -> pd.Series:
         """
@@ -171,26 +143,7 @@ class IntraListDiversity(MetricAtK):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        if len(fitted.recommended_items_paired) == 0:
-            return pd.Series(index=fitted.users, data=0)
-
-        recommended_items_paired = fitted.recommended_items_paired
-        recommended_items_paired["dist"] = self.distance_calculator[
-            recommended_items_paired["item_0"].values,
-            recommended_items_paired["item_1"].values,
-        ]
-
-        ild_at_k = (
-            recommended_items_paired.loc[
-                (recommended_items_paired["rank_0"] <= self.k) & (recommended_items_paired["rank_1"] <= self.k)
-            ]
-            .groupby(Columns.User)["dist"]
-            .agg("mean")
-        )
-        present_users = ild_at_k.index.values
-        ild_at_k_full = ild_at_k.reindex(fitted.users)
-        ild_at_k_full.loc[~ild_at_k_full.index.isin(present_users)] = 0
-        return ild_at_k_full.rename(None)
+        pass
 
     def calc(self, reco: pd.DataFrame) -> float:
         """
@@ -206,8 +159,7 @@ class IntraListDiversity(MetricAtK):
         float
             Value of metric (average between users).
         """
-        per_user = self.calc_per_user(reco)
-        return per_user.mean()
+        pass
 
     def calc_from_fitted(self, fitted: ILDFitted) -> float:
         """
@@ -225,8 +177,7 @@ class IntraListDiversity(MetricAtK):
         float
             Value of metric (average between users).
         """
-        per_user = self.calc_per_user_from_fitted(fitted)
-        return per_user.mean()
+        pass
 
     def calc_per_user(self, reco: pd.DataFrame) -> pd.Series:
         """
@@ -242,8 +193,7 @@ class IntraListDiversity(MetricAtK):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        fitted = self.fit(reco, k_max=self.k)
-        return self.calc_per_user_from_fitted(fitted)
+        pass
 
 
 DiversityMetric = IntraListDiversity
@@ -273,14 +223,4 @@ def calc_diversity_metrics(
         Dictionary where keys are the same with keys in `metrics`
         and values are metric calculation results.
     """
-    results = {}
-
-    # ILD
-    ild_metrics: tp.Dict[str, IntraListDiversity] = select_by_type(metrics, IntraListDiversity)
-    if ild_metrics:
-        k_max = max(metric.k for metric in ild_metrics.values())
-        fitted = IntraListDiversity.fit(reco, k_max)
-        for name, metric in ild_metrics.items():
-            results[name] = metric.calc_from_fitted(fitted)
-
-    return results
+    pass

@@ -44,16 +44,4 @@ def leave_one_out_mask(interactions: pd.DataFrame, val_users: tp.Union[ExternalI
         Boolean array where True indicates the interaction is the last one for its user
         in the validation set.
     """
-    groups = interactions.groupby(Columns.User)
-    time_order = groups[Columns.Datetime].rank(method="first", ascending=True).astype(int)
-    n_interactions = groups.transform("size").astype(int)
-    inv_ranks = n_interactions - time_order
-    last_interact_mask = inv_ranks == 0
-    if isinstance(val_users, int):
-        users = interactions[Columns.User].unique()
-        val_users = np.random.choice(users, size=val_users, replace=False)
-    elif val_users is None:
-        return last_interact_mask.values
-
-    mask = interactions[Columns.User].isin(val_users) & last_interact_mask
-    return mask.values
+    pass

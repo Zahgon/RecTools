@@ -44,32 +44,4 @@ def get_not_seen_mask(
         Boolean mask of same length as `test_users` (`test_items`).
         ``True`` means interaction not present in train.
     """
-    if train_users.size != train_items.size:
-        raise ValueError("Lengths of `train_users` and `train_items` must be the same")
-    if test_users.size != test_items.size:
-        raise ValueError("Lengths of `test_users` and `test_items` must be the same")
-
-    if train_users.size == 0:
-        return np.ones(test_users.size, dtype=bool)
-    if test_users.size == 0:
-        return np.array([], dtype=bool)
-
-    n_users = max(train_users.max(), test_users.max()) + 1
-    n_items = max(train_items.max(), test_items.max()) + 1
-
-    cls = sparse.csr_matrix if n_users < n_items else sparse.csc_matrix
-
-    def make_matrix(users: np.ndarray, items: np.ndarray) -> sparse.spmatrix:
-        return cls((np.ones(len(users), dtype=bool), (users, items)), shape=(n_users, n_items))
-
-    train_mat = make_matrix(train_users, train_items)
-    test_mat = make_matrix(test_users, test_items)
-
-    already_seen_coo = test_mat.multiply(train_mat).tocoo(copy=False)
-    del train_mat, test_mat
-    already_seen_arr = np.vstack((already_seen_coo.row, already_seen_coo.col)).T.astype(test_users.dtype)
-    del already_seen_coo
-
-    test_ui = np.vstack((test_users, test_items)).T
-    not_seen_mask = isin_2d_int(test_ui, already_seen_arr, invert=True)
-    return not_seen_mask
+    pass

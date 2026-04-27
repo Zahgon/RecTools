@@ -57,8 +57,7 @@ class IdMap:
         -------
         IdMap
         """
-        unq_values = pd.unique(values)
-        return cls(unq_values)
+        pass
 
     @classmethod
     def from_dict(cls, mapping: tp.Dict[ExternalId, InternalId]) -> "IdMap":
@@ -76,54 +75,40 @@ class IdMap:
         -------
         IdMap
         """
-        external_ids = list(mapping.keys())
-        internal_ids = np.array([mapping[e] for e in external_ids])
-        order = np.argsort(internal_ids)
-        internal_ids_sorted = internal_ids[order]
-
-        with warnings.catch_warnings():
-            # When comparing numeric vs. non-numeric array returns scalar, will change in the future
-            warnings.simplefilter("ignore", FutureWarning)
-            internals_incorrect = internal_ids_sorted != np.arange(internal_ids_sorted.size)
-
-        if internals_incorrect is True or internals_incorrect.any():
-            raise ValueError("Internal ids must be integers from 0 to n_objects-1")
-
-        res = np.array(external_ids)[order]
-        return cls(res)
+        pass
 
     @property
     def size(self) -> int:
         """Return number of ids in map."""
-        return self.external_ids.size
+        pass
 
     @property
     def external_dtype(self) -> tp.Type:
         """Return dtype of external ids."""
-        return self.external_ids.dtype
+        pass
 
     @property
     def to_internal(self) -> pd.Series:
         """Map internal->external."""
-        return pd.Series(np.arange(self.size), index=self.external_ids)
+        pass
 
     @property
     def to_external(self) -> pd.Series:
         """Map internal->external."""
-        return pd.Series(self.external_ids, index=pd.RangeIndex(0, self.size))
+        pass
 
     @property
     def internal_ids(self) -> np.ndarray:
         """Array of internal ids."""
-        return np.arange(self.size)
+        pass
 
     def get_sorted_internal(self) -> np.ndarray:
         """Return array of sorted internal ids."""
-        return self.internal_ids
+        pass
 
     def get_external_sorted_by_internal(self) -> np.ndarray:
         """Return array of external ids sorted by internal ids."""
-        return self.external_ids
+        pass
 
     @tp.overload
     def convert_to_internal(  # noqa: D102
@@ -170,8 +155,7 @@ class IdMap:
         ValueError
             If `strict` and `return_missing` are both ``True``.
         """
-        result = get_from_series_by_index(self.to_internal, external, strict, return_missing)
-        return result
+        pass
 
     @tp.overload
     def convert_to_external(  # noqa: D102
@@ -218,8 +202,7 @@ class IdMap:
         ValueError
             If `strict` and `return_missing` are both ``True``.
         """
-        result = get_from_series_by_index(self.to_external, internal, strict, return_missing)
-        return result
+        pass
 
     def add_ids(self, values: ExternalIds, raise_if_already_present: bool = False) -> "IdMap":
         """
@@ -244,9 +227,4 @@ class IdMap:
         ValueError
             If some of given ids are already present in the map and `raise_if_already_present` flag is ``True``.
         """
-        unq = pd.unique(values)
-        new_ids = unq[fast_isin(unq, self.external_ids, invert=True)]
-        if raise_if_already_present and new_ids.size < unq.size:
-            raise ValueError("Some of new ids are already present in map")
-        full_external_ids = np.concatenate((self.external_ids, new_ids))
-        return self.__class__(full_external_ids)
+        pass

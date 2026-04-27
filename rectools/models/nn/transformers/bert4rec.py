@@ -106,25 +106,6 @@ class BERT4RecDataPreparator(TransformerDataPreparatorBase):
         )
         self.mask_prob = mask_prob
 
-    def _mask_session(
-        self,
-        ses: List[int],
-        first_border: float = 0.8,
-        second_border: float = 0.9,
-    ) -> Tuple[List[int], List[int]]:
-        masked_session = ses.copy()
-        target = ses.copy()
-        random_probs = np.random.rand(len(ses))
-        for j in range(len(ses)):
-            if random_probs[j] < self.mask_prob:
-                random_probs[j] /= self.mask_prob
-                if random_probs[j] < first_border:
-                    masked_session[j] = self.extra_token_ids[MASKING_VALUE]
-                elif random_probs[j] < second_border:
-                    masked_session[j] = np.random.randint(low=self.n_item_extra_tokens, high=self.item_id_map.size)
-            else:
-                target[j] = 0
-        return masked_session, target
 
     def _collate_fn_train(
         self,
@@ -137,47 +118,8 @@ class BERT4RecDataPreparator(TransformerDataPreparatorBase):
         Do left padding until `session_max_len` is reached.
         If `n_negatives` is not None, generate negative items from uniform distribution.
         """
-        batch_size = len(batch)
-        x = np.zeros((batch_size, self.session_max_len))
-        y = np.zeros((batch_size, self.session_max_len))
-        yw = np.zeros((batch_size, self.session_max_len))
-        for i, (ses, ses_weights, _) in enumerate(batch):
-            masked_session, target = self._mask_session(ses)
-            x[i, -len(ses) :] = masked_session  # ses: [session_len] -> x[i]: [session_max_len]
-            y[i, -len(ses) :] = target  # ses: [session_len] -> y[i]: [session_max_len]
-            yw[i, -len(ses) :] = ses_weights  # ses_weights: [session_len] -> yw[i]: [session_max_len]
+        pass
 
-        batch_dict = {"x": torch.LongTensor(x), "y": torch.LongTensor(y), "yw": torch.FloatTensor(yw)}
-        if self.negative_sampler is not None:
-            batch_dict["negatives"] = self.negative_sampler.get_negatives(
-                batch_dict, lowest_id=self.n_item_extra_tokens, highest_id=self.item_id_map.size
-            )
-        return batch_dict
-
-    def _collate_fn_val(self, batch: tp.List[BatchElement]) -> Dict[str, torch.Tensor]:
-        batch_size = len(batch)
-        x = np.zeros((batch_size, self.session_max_len))
-        y = np.zeros((batch_size, 1))  # until only leave-one-strategy
-        yw = np.zeros((batch_size, 1))  # until only leave-one-strategy
-        for i, (ses, ses_weights, _) in enumerate(batch):
-            input_session = [ses[idx] for idx, weight in enumerate(ses_weights) if weight == 0]
-            session = input_session.copy()
-
-            # take only first target for leave-one-strategy
-            session = session + [self.extra_token_ids[MASKING_VALUE]]
-            target_idx = [idx for idx, weight in enumerate(ses_weights) if weight != 0][0]
-
-            # ses: [session_len] -> x[i]: [session_max_len]
-            x[i, -len(input_session) - 1 :] = session[-self.session_max_len :]
-            y[i, -1:] = ses[target_idx]  # y[i]: [1]
-            yw[i, -1:] = ses_weights[target_idx]  # yw[i]: [1]
-
-        batch_dict = {"x": torch.LongTensor(x), "y": torch.LongTensor(y), "yw": torch.FloatTensor(yw)}
-        if self.negative_sampler is not None:
-            batch_dict["negatives"] = self.negative_sampler.get_negatives(
-                batch_dict, lowest_id=self.n_item_extra_tokens, highest_id=self.item_id_map.size, session_len_limit=1
-            )
-        return batch_dict
 
     def _collate_fn_recommend(self, batch: tp.List[BatchElement]) -> Dict[str, torch.Tensor]:
         """
@@ -185,12 +127,7 @@ class BERT4RecDataPreparator(TransformerDataPreparatorBase):
         During inference model will use (`session_max_len` - 1) interactions
         and one extra "MASK" token will be added for making predictions.
         """
-        x = np.zeros((len(batch), self.session_max_len))
-        for i, (ses, _, _) in enumerate(batch):
-            session = ses.copy()
-            session = session + [self.extra_token_ids[MASKING_VALUE]]
-            x[i, -len(ses) - 1 :] = session[-self.session_max_len :]
-        return {"x": torch.LongTensor(x)}
+        pass
 
 
 class BERT4RecModelConfig(TransformerModelConfig):
@@ -436,17 +373,3 @@ class BERT4RecModel(TransformerModelBase[BERT4RecModelConfig]):
             backbone_kwargs=backbone_kwargs,
         )
 
-    def _init_data_preparator(self) -> None:
-        requires_negatives = self.lightning_module_type.requires_negatives(self.loss)
-        self.data_preparator: TransformerDataPreparatorBase = self.data_preparator_type(
-            session_max_len=self.session_max_len,
-            n_negatives=self.n_negatives if requires_negatives else None,
-            negative_sampler=self._init_negative_sampler() if requires_negatives else None,
-            batch_size=self.batch_size,
-            dataloader_num_workers=self.dataloader_num_workers,
-            train_min_user_interactions=self.train_min_user_interactions,
-            mask_prob=self.mask_prob,
-            get_val_mask_func=self.get_val_mask_func,
-            get_val_mask_func_kwargs=self.get_val_mask_func_kwargs,
-            **self._get_kwargs(self.data_preparator_kwargs),
-        )

@@ -60,9 +60,7 @@ class PointWiseFeedForward(nn.Module):
         torch.Tensor
             User sequence that passed through all layers.
         """
-        output = self.ff_activation(self.ff_linear_1(seqs))
-        fin = self.ff_linear_2(self.ff_dropout_1(output))
-        return fin
+        pass
 
 
 class SwigluFeedForward(nn.Module):
@@ -105,9 +103,7 @@ class SwigluFeedForward(nn.Module):
         torch.Tensor
             User sequence that passed through all layers.
         """
-        output = self.ff_activation(self.ff_linear_1(seqs)) * self.ff_linear_3(seqs)
-        fin = self.ff_linear_2(self.ff_dropout_1(output))
-        return fin
+        pass
 
 
 def init_feed_forward(
@@ -134,21 +130,7 @@ def init_feed_forward(
     nn.Module
         Feed-Forward network.
     """
-    if ff_activation == "swiglu":
-        return SwigluFeedForward(n_factors, n_factors * ff_factors_multiplier, dropout_rate, bias=bias)
-    if ff_activation == "gelu":
-        return PointWiseFeedForward(
-            n_factors, n_factors * ff_factors_multiplier, dropout_rate, activation=torch.nn.GELU(), bias=bias
-        )
-    if ff_activation == "relu":
-        return PointWiseFeedForward(
-            n_factors,
-            n_factors * ff_factors_multiplier,
-            dropout_rate,
-            activation=torch.nn.ReLU(),
-            bias=bias,
-        )
-    raise ValueError(f"Unsupported ff_activation: {ff_activation}")
+    pass
 
 
 class TransformerLayersBase(nn.Module):
@@ -244,21 +226,7 @@ class PreLNTransformerLayer(nn.Module):
         torch.Tensor
             User sequences passed through transformer layers.
         """
-        mha_input = self.layer_norm_1(seqs)
-        mha_output, _ = self.multi_head_attn(
-            mha_input,
-            mha_input,
-            mha_input,
-            attn_mask=attn_mask,
-            key_padding_mask=key_padding_mask,
-            need_weights=False,
-        )
-        seqs = seqs + self.dropout_1(mha_output)
-        ff_input = self.layer_norm_2(seqs)
-        ff_output = self.feed_forward(ff_input)
-        seqs = seqs + self.dropout_2(ff_output)
-        seqs = self.dropout_3(seqs)
-        return seqs
+        pass
 
 
 class PreLNTransformerLayers(TransformerLayersBase):
@@ -330,9 +298,7 @@ class PreLNTransformerLayers(TransformerLayersBase):
         torch.Tensor
             User sequences passed through transformer layers.
         """
-        for block_idx in range(self.n_blocks):
-            seqs = self.transformer_blocks[block_idx](seqs, attn_mask, key_padding_mask)
-        return seqs
+        pass
 
 
 class PositionalEncodingBase(torch.nn.Module):
@@ -385,16 +351,4 @@ class LearnableInversePositionalEncoding(PositionalEncodingBase):
         torch.Tensor
             Encoded user sessions with added positional encoding if `use_pos_emb` is ``True``.
         """
-        batch_size, session_max_len, n_factors = sessions.shape
-
-        if self.use_scale_factor:
-            sessions = sessions * (n_factors**0.5)
-        if self.pos_emb is not None:
-            # Inverse positions are appropriate for variable length sequences across different batches
-            # They are equal to absolute positions for fixed sequence length across different batches
-            positions = torch.tile(
-                torch.arange(session_max_len - 1, -1, -1), (batch_size, 1)
-            )  # [batch_size, session_max_len]
-            sessions += self.pos_emb(positions.to(sessions.device))
-
-        return sessions
+        pass

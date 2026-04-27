@@ -95,30 +95,3 @@ class LastNSplitter(Splitter):
         self.n = n
         self.n_splits = n_splits
 
-    def _split_without_filter(
-        self,
-        interactions: Interactions,
-        collect_fold_stats: bool = False,
-    ) -> tp.Iterator[tp.Tuple[np.ndarray, np.ndarray, tp.Dict[str, tp.Any]]]:
-        df = interactions.df
-        idx = pd.RangeIndex(0, len(df))
-
-        # Here we guarantee that last appeared interaction in df will have lowest rank when datetime is not unique
-        grouped = df.groupby(Columns.User)
-        time_order = grouped[Columns.Datetime].rank(method="first", ascending=True).astype(int)
-        n_interactions = grouped[Columns.User].transform("size").astype(int)
-        inv_ranks = n_interactions - time_order + 1
-
-        for i_split in range(self.n_splits)[::-1]:
-            min_rank = i_split * self.n  # excluded
-            max_rank = min_rank + self.n  # included
-
-            test_mask = (inv_ranks > min_rank) & (inv_ranks <= max_rank)
-            train_mask = inv_ranks > max_rank
-
-            test_idx = idx[test_mask].values
-            train_idx = idx[train_mask].values
-
-            split_info = {"i_split": self.n_splits - i_split - 1}
-
-            yield train_idx, test_idx, split_info

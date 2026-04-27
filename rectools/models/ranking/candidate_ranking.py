@@ -167,17 +167,7 @@ class Reranker:
         dict(str -> any)
             A dictionary containing the features (`X`) and target labels (`y`) for fitting the model.
         """
-        candidates_with_target = candidates_with_target.drop(columns=Columns.UserItem)
-
-        fit_kwargs = {
-            "X": candidates_with_target.drop(columns=Columns.Target),
-            "y": candidates_with_target[Columns.Target],
-        }
-
-        if self.fit_kwargs is not None:
-            fit_kwargs.update(self.fit_kwargs)
-
-        return fit_kwargs
+        pass
 
     def fit(self, candidates_with_target: pd.DataFrame) -> None:
         """
@@ -188,8 +178,7 @@ class Reranker:
         candidates_with_target : pd.DataFrame
             A DataFrame containing the features and target labels for the candidates.
         """
-        fit_kwargs = self.prepare_fit_kwargs(candidates_with_target)
-        self.model.fit(**fit_kwargs)
+        pass
 
     def predict_scores(self, candidates: pd.DataFrame) -> np.ndarray:
         """
@@ -206,12 +195,7 @@ class Reranker:
             An array containing the predicted scores for each candidate. If the model is a classifier, the scores
             represent probabilities for the positive class.
         """
-        x_full = candidates.drop(columns=Columns.UserItem)
-
-        if isinstance(self.model, ClassifierBase):
-            return self.model.predict_proba(x_full)[:, 1]
-
-        return self.model.predict(x_full)
+        pass
 
     @classmethod
     def recommend(cls, scored_pairs: pd.DataFrame, k: int, add_rank_col: bool = True) -> pd.DataFrame:
@@ -235,19 +219,7 @@ class Reranker:
             A DataFrame containing the top-k recommended items for each user. If `add_rank_col` is True, the DataFrame
             will include an additional column `Columns.Rank` for the rank of each item.
         """
-        # TODO: optimize computations
-        # Discussion here: https://github.com/MobileTeleSystems/RecTools/pull/209
-        # Branch here: https://github.com/blondered/RecTools/tree/feature/polars
-        reco = (
-            scored_pairs.groupby(Columns.User, sort=False)[scored_pairs.columns]
-            .apply(lambda x: x.sort_values([Columns.Score], ascending=False).head(k))
-            .reset_index(drop=True)
-        )
-
-        if add_rank_col:
-            reco[Columns.Rank] = reco.groupby(Columns.User, sort=False).cumcount() + 1
-
-        return reco
+        pass
 
 
 class CandidateFeatureCollector:
@@ -261,20 +233,8 @@ class CandidateFeatureCollector:
     # TODO: this class can be used in pipelines directly. It will keep scores and ranks and add nothing
     # TODO: create an inherited class that will get all features from dataset?
 
-    def _get_user_features(
-        self, users: ExternalIds, dataset: Dataset, fold_info: tp.Optional[tp.Dict[str, tp.Any]]
-    ) -> pd.DataFrame:
-        return pd.DataFrame(columns=[Columns.User])
 
-    def _get_item_features(
-        self, items: ExternalIds, dataset: Dataset, fold_info: tp.Optional[tp.Dict[str, tp.Any]]
-    ) -> pd.DataFrame:
-        return pd.DataFrame(columns=[Columns.Item])
 
-    def _get_user_item_features(
-        self, useritem: pd.DataFrame, dataset: Dataset, fold_info: tp.Optional[tp.Dict[str, tp.Any]]
-    ) -> pd.DataFrame:
-        return pd.DataFrame(columns=Columns.UserItem)
 
     def collect_features(
         self, useritem: pd.DataFrame, dataset: Dataset, fold_info: tp.Optional[tp.Dict[str, tp.Any]]
@@ -296,16 +256,7 @@ class CandidateFeatureCollector:
         pd.DataFrame
             `useritem` dataframe enriched with features for users, items and useritem pairs.
         """
-        user_features = self._get_user_features(useritem[Columns.User].unique(), dataset, fold_info)
-        item_features = self._get_item_features(useritem[Columns.Item].unique(), dataset, fold_info)
-        useritem_features = self._get_user_item_features(useritem, dataset, fold_info)
-
-        res = (
-            useritem.merge(user_features, on=Columns.User, how="left")
-            .merge(item_features, on=Columns.Item, how="left")
-            .merge(useritem_features, on=Columns.UserItem, how="left")
-        )
-        return res
+        pass
 
 
 class NegativeSamplerBase:
@@ -368,30 +319,7 @@ class PerUserNegativeSampler(NegativeSamplerBase):
             A DataFrame containing the sampled training data, which includes the specified number of negative
             examples per user along with all positive examples. The resulting DataFrame is shuffled.
         """
-        # train: user_id, item_id, scores, ranks, target(1/0)
-
-        # TODO: refactor for faster computations: avoid shuffle and apply
-        # https://github.com/MobileTeleSystems/RecTools/pull/209#discussion_r1842977064
-
-        negative_mask = train[Columns.Target] == 0
-        pos = train[~negative_mask]
-        neg = train[negative_mask]
-
-        # Some users might not have enough negatives for sampling
-        num_negatives = neg.groupby([Columns.User])[Columns.Item].count()
-        sampling_mask = train[Columns.User].isin(num_negatives[num_negatives > self.n_negatives].index)
-
-        neg_for_sample = train[sampling_mask & negative_mask]
-        neg = neg_for_sample.groupby([Columns.User], sort=False)[neg_for_sample.columns].apply(
-            pd.DataFrame.sample,
-            n=self.n_negatives,
-            replace=False,
-            random_state=self.random_state,
-        )
-        neg = pd.concat([neg, train[(~sampling_mask) & negative_mask]], axis=0)
-        sampled_train = pd.concat([neg, pos], ignore_index=True).sample(frac=1, random_state=self.random_state)
-
-        return sampled_train
+        pass
 
 
 class CandidateGenerator:
@@ -449,13 +377,7 @@ class CandidateGenerator:
         for_train : bool
             If True, configure the generator for training; otherwise, configure it for recommendation.
         """
-        self.model.fit(dataset)
-        if for_train:
-            self.is_fitted_for_train = True  # TODO: keep multiple fitted instances?
-            self.is_fitted_for_recommend = False
-        else:
-            self.is_fitted_for_train = False
-            self.is_fitted_for_recommend = True
+        pass
 
     def generate_candidates(
         self,
@@ -489,23 +411,7 @@ class CandidateGenerator:
         pd.DataFrame
             A DataFrame containing the generated recommendation candidates.
         """
-        if for_train and not self.is_fitted_for_train:
-            raise NotFittedForStageError(self.model.__class__.__name__, "train")
-        if not for_train and not self.is_fitted_for_recommend:
-            raise NotFittedForStageError(self.model.__class__.__name__, "recommend")
-
-        candidates = self.model.recommend(
-            users=users,
-            dataset=dataset,
-            k=self.num_candidates,
-            filter_viewed=filter_viewed,
-            items_to_recommend=items_to_recommend,
-            add_rank_col=self.keep_ranks,
-            on_unsupported_targets=on_unsupported_targets,
-        )
-        if not self.keep_scores:
-            candidates.drop(columns=Columns.Score, inplace=True)
-        return candidates
+        pass
 
 
 class CandidateRankingModel(ModelBase):
@@ -575,14 +481,7 @@ class CandidateRankingModel(ModelBase):
         dict(str -> CandidateGenerator)
             Dictionary with candidate generator identifiers as keys and candidate generators as values.
         """
-        model_count: tp.Dict[str, int] = defaultdict(int)
-        cand_gen_dict = {}
-        for candgen in candidate_generators:
-            model_name = candgen.model.__class__.__name__
-            model_count[model_name] += 1
-            identifier = f"{model_name}_{model_count[model_name]}"
-            cand_gen_dict[identifier] = candgen
-        return cand_gen_dict
+        pass
 
     def split_to_history_dataset_and_train_targets(
         self, dataset: Dataset, splitter: Splitter
@@ -602,15 +501,7 @@ class CandidateRankingModel(ModelBase):
         Dataset, pd.DataFrame, dict(str -> any)
             Tuple containing the history dataset, train targets, and fold information.
         """
-        split_iterator = iter(splitter.split(dataset.interactions, collect_fold_stats=True))
-
-        train_ids, test_ids, fold_info = next(split_iterator)  # splitter must have only one fold
-
-        history_dataset = dataset.filter_interactions(train_ids)
-        interactions = dataset.get_raw_interactions()
-        train_targets = interactions.iloc[test_ids]
-
-        return history_dataset, train_targets, fold_info
+        pass
 
     def _fit(self, dataset: Dataset, *args: tp.Any, refit_candidate_generators: bool = True, **kwargs: tp.Any) -> None:
         """
@@ -622,10 +513,7 @@ class CandidateRankingModel(ModelBase):
         Trains reranker on prepared train
         Fits all first-stage models on full dataset
         """
-        train_with_target = self.get_train_with_targets_for_reranker(dataset)
-        self.reranker.fit(train_with_target, **kwargs)  # TODO: add a flag to keep user/item id features somewhere
-        if refit_candidate_generators:
-            self._fit_candidate_generators(dataset, for_train=False)
+        pass
 
     def get_train_with_targets_for_reranker(self, dataset: Dataset) -> pd.DataFrame:
         """
@@ -641,16 +529,7 @@ class CandidateRankingModel(ModelBase):
         pd.DataFrame
             DataFrame containing training data with targets and 2 extra columns: `Columns.User`, `Columns.Item`.
         """
-        history_dataset, train_targets, fold_info = self.split_to_history_dataset_and_train_targets(
-            dataset, self.splitter
-        )
-
-        candidates = self.get_full_candidates_with_targets(train_targets, history_dataset)
-        candidates = self.sampler.sample_negatives(candidates)
-
-        train_with_target = self.feature_collector.collect_features(candidates, history_dataset, fold_info)
-
-        return train_with_target
+        pass
 
     def get_full_candidates_with_targets(self, train_targets: pd.DataFrame, history_dataset: Dataset) -> pd.DataFrame:
         """
@@ -668,16 +547,7 @@ class CandidateRankingModel(ModelBase):
         pd.DataFrame
             DataFrame with target values set.
         """
-        self._fit_candidate_generators(history_dataset, for_train=True)
-
-        candidates = self._get_candidates_from_first_stage(
-            users=train_targets[Columns.User].unique(),
-            dataset=history_dataset,
-            filter_viewed=self.splitter.filter_already_seen,  # TODO: think about it
-            for_train=True,
-        )
-        candidates = self._set_targets_to_candidates(candidates, train_targets)
-        return candidates
+        pass
 
     def _set_targets_to_candidates(self, candidates: pd.DataFrame, train_targets: pd.DataFrame) -> pd.DataFrame:
         """
@@ -695,18 +565,7 @@ class CandidateRankingModel(ModelBase):
         pd.DataFrame
             DataFrame with target values set.
         """
-        # Remember that this way we exclude positives that weren't present in candidates
-        train = pd.merge(
-            candidates,
-            train_targets[[Columns.User, Columns.Item]],
-            how="left",
-            on=Columns.UserItem,
-            indicator=True,
-        )
-
-        train[Columns.Target] = (train["_merge"] == "both").astype("int32")
-        train.drop(columns=["_merge"], inplace=True)
-        return train
+        pass
 
     def _fit_candidate_generators(self, dataset: Dataset, for_train: bool) -> None:
         """
@@ -719,8 +578,7 @@ class CandidateRankingModel(ModelBase):
         for_train : bool
             Whether the fitting is for training or not.
         """
-        for candgen in self.cand_gen_dict.values():
-            candgen.fit(dataset, for_train)
+        pass
 
     def _get_candidates_from_first_stage(
         self,
@@ -752,32 +610,7 @@ class CandidateRankingModel(ModelBase):
         pd.DataFrame
             DataFrame containing the candidates.
         """
-        candidates_dfs = []
-
-        for identifier, candgen in self.cand_gen_dict.items():
-            candidates = candgen.generate_candidates(
-                users=users,
-                dataset=dataset,
-                filter_viewed=filter_viewed,
-                for_train=for_train,
-                items_to_recommend=items_to_recommend,
-                on_unsupported_targets=on_unsupported_targets,
-            )
-
-            # Process ranks and scores as features
-            rank_col_name, score_col_name = f"{identifier}_rank", f"{identifier}_score"
-
-            candidates.rename(
-                columns={Columns.Rank: rank_col_name, Columns.Score: score_col_name},
-                inplace=True,
-            )
-            candidates_dfs.append(candidates)
-
-        # Merge all candidates together and process missing ranks and scores
-        all_candidates = reduce(lambda a, b: a.merge(b, how="outer", on=Columns.UserItem), candidates_dfs)
-        first_stage_results = self._process_ranks_and_scores(all_candidates)
-
-        return first_stage_results
+        pass
 
     def _process_ranks_and_scores(
         self,
@@ -796,14 +629,7 @@ class CandidateRankingModel(ModelBase):
         pd.DataFrame
             DataFrame with processed ranks and scores.
         """
-        for identifier, candgen in self.cand_gen_dict.items():
-            rank_col_name, score_col_name = f"{identifier}_rank", f"{identifier}_score"
-            if candgen.keep_ranks and candgen.ranks_fillna_value is not None:
-                all_candidates[rank_col_name] = all_candidates[rank_col_name].fillna(candgen.ranks_fillna_value)
-            if candgen.keep_scores and candgen.scores_fillna_value is not None:
-                all_candidates[score_col_name] = all_candidates[score_col_name].fillna(candgen.scores_fillna_value)
-
-        return all_candidates
+        pass
 
     def recommend(
         self,
@@ -851,32 +677,4 @@ class CandidateRankingModel(ModelBase):
         pd.DataFrame
             DataFrame with the recommended items for users.
         """
-        if context is not None:
-            warnings.warn(
-                "This model does not support context. It will be ignored.",
-                UserWarning,
-            )
-
-        self._check_is_fitted()
-        self._check_k(k)
-
-        if force_fit_candidate_generators or not all(
-            generator.is_fitted_for_recommend for generator in self.cand_gen_dict.values()
-        ):
-            self._fit_candidate_generators(dataset, for_train=False)
-
-        candidates = self._get_candidates_from_first_stage(
-            users=users,
-            dataset=dataset,
-            filter_viewed=filter_viewed,
-            items_to_recommend=items_to_recommend,
-            for_train=False,
-            on_unsupported_targets=on_unsupported_targets,
-        )
-
-        train = self.feature_collector.collect_features(candidates, dataset, fold_info=None)
-
-        scored_pairs = candidates.reindex(columns=Columns.UserItem)
-        scored_pairs[Columns.Score] = self.reranker.predict_scores(train)
-
-        return self.reranker.recommend(scored_pairs, k=k, add_rank_col=add_rank_col)
+        pass

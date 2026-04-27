@@ -36,9 +36,7 @@ def load_model(f: FileLike) -> ModelBase:
     model
         Model instance.
     """
-    data = read_bytes(f)
-    loaded = pickle.loads(data)
-    return loaded
+    pass
 
 
 def model_from_config(config: tp.Union[dict, ModelConfig]) -> ModelBase:
@@ -55,16 +53,7 @@ def model_from_config(config: tp.Union[dict, ModelConfig]) -> ModelBase:
     model
         Model instance.
     """
-    if isinstance(config, dict):
-        model_cls = config.get("cls")
-        model_cls = TypeAdapter(tp.Optional[ModelClass]).validate_python(model_cls)
-    else:
-        model_cls = config.cls
-
-    if model_cls is None:
-        raise ValueError("`cls` must be provided in the config to load the model")
-
-    return model_cls.from_config(config)
+    pass
 
 
 def model_from_params(params: dict, sep: str = ".") -> ModelBase:
@@ -84,5 +73,4 @@ def model_from_params(params: dict, sep: str = ".") -> ModelBase:
     model
         Model instance.
     """
-    config_dict = unflatten_dict(params, sep=sep)
-    return model_from_config(config_dict)
+    pass

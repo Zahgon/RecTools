@@ -133,14 +133,8 @@ class BaseNmslibRecommender:
         BaseNmslibRecommender
             Returns self.
         """
-        self._build_index(verbose=verbose)
-        return self
+        pass
 
-    def _build_index(self, verbose: bool) -> None:
-        self.index.addDataPointBatch(self.item_vectors)
-
-        self.index.createIndex(self.create_index_params, print_progress=verbose)
-        nmslib.setQueryTimeParams(self.index, self.index_query_time_params)
 
     @staticmethod
     def _truncate_item_list(
@@ -169,32 +163,9 @@ class BaseNmslibRecommender:
         sequence(sequence(int))
             Two-dimensional array of filtered top-n items.
         """
-        out = []
-        if available_items is not None:
-            for item_array, available_list in zip(item_arrays, available_items):
-                available_set: tp.Set[int] = (
-                    set(available_list) if self_indices is None else set(available_list).difference(set(self_indices))
-                )
-                truncated_item_list = list(itertools.islice((rec for rec in item_array if rec in available_set), top_n))
-                out.append(truncated_item_list)
-            return out
+        pass
 
-        for idx, item_array in enumerate(item_arrays):
-            set_self_indices = {self_indices[idx]} if self_indices is not None else {}
-            truncated_item_list = list(
-                itertools.islice((rec for rec in item_array if rec not in set_self_indices), top_n)
-            )
-            out.append(truncated_item_list)
 
-        return out
-
-    def _map_to_external_id(self, item_arrays: tp.Sequence[InternalIds]) -> tp.Sequence[ExternalIds]:
-        return [self.item_id_map.convert_to_external(item_array) for item_array in item_arrays]
-
-    def _compute_sorted_similar(self, input_vectors: np.ndarray, top_n: int) -> tp.Sequence[InternalIds]:
-        res = self.index.knnQueryBatch(input_vectors, k=top_n + self.index_top_k)
-        res = np.vstack([out[0] for out in res])
-        return res
 
 
 class UserToItemAnnRecommender(BaseNmslibRecommender):
@@ -304,22 +275,8 @@ class UserToItemAnnRecommender(BaseNmslibRecommender):
         sequence(hashable)
             Sorted sequence of external ids
         """
-        user_id_ = self.user_id_map.convert_to_internal([user_id])
-        item_ids_ = None
-        if item_ids is not None:
-            item_ids_ = [self.item_id_map.convert_to_internal(item_ids)]
-        return self._get_item_list_from_index(user_id_, top_n, item_ids_)[0]
+        pass
 
-    def _get_item_list_from_index(
-        self, user_ids: InternalIds, top_n: int, item_ids: tp.Optional[tp.Sequence[InternalIds]] = None
-    ) -> tp.Sequence[ExternalIds]:
-        user_vectors = self.user_vectors[user_ids, :]
-        available_items = item_ids
-
-        ids = self._compute_sorted_similar(input_vectors=user_vectors, top_n=top_n)
-        return self._map_to_external_id(
-            self._truncate_item_list(top_n, item_arrays=ids, available_items=available_items)
-        )
 
     def get_item_list_for_user_batch(
         self,
@@ -346,11 +303,7 @@ class UserToItemAnnRecommender(BaseNmslibRecommender):
         sequence(sequence(hashable))
             Sequence of sorted sequences of external ids.
         """
-        user_ids_ = self.user_id_map.convert_to_internal(user_ids)
-        item_ids_: tp.Optional[tp.Sequence[InternalIds]] = None
-        if item_ids is not None:
-            item_ids_ = [self.item_id_map.convert_to_internal(user_item_set) for user_item_set in item_ids]
-        return self._get_item_list_from_index(user_ids_, top_n, item_ids_)
+        pass
 
 
 class ItemToItemAnnRecommender(BaseNmslibRecommender):
@@ -399,18 +352,6 @@ class ItemToItemAnnRecommender(BaseNmslibRecommender):
     UserToItemAnnRecommender
     """
 
-    def _get_item_list_from_index(
-        self, item_ids: InternalIds, top_n: int, item_available_ids: tp.Optional[tp.Sequence[InternalIds]]
-    ) -> tp.Sequence[ExternalIds]:
-        item_vectors = self.item_vectors[item_ids, :]
-        available_items = item_available_ids
-
-        ids = self._compute_sorted_similar(input_vectors=item_vectors, top_n=top_n)
-        return self._map_to_external_id(
-            self._truncate_item_list(
-                top_n=top_n, item_arrays=ids, available_items=available_items, self_indices=item_ids
-            )
-        )
 
     def get_item_list_for_item(
         self, item_id: ExternalId, top_n: int, item_available_ids: tp.Optional[ExternalIds] = None
@@ -434,12 +375,7 @@ class ItemToItemAnnRecommender(BaseNmslibRecommender):
         sequence(hashable)
             Sorted sequence of external ids.
         """
-        item_id_ = self.item_id_map.convert_to_internal([item_id])
-        item_available_ids_: tp.Optional[tp.Sequence[InternalIds]] = None
-        if item_available_ids is not None:
-            item_available_ids_ = [self.item_id_map.convert_to_internal(item_available_ids)]
-
-        return self._get_item_list_from_index(item_id_, top_n, item_available_ids_)[0]
+        pass
 
     def get_item_list_for_item_batch(
         self,
@@ -466,10 +402,4 @@ class ItemToItemAnnRecommender(BaseNmslibRecommender):
         sequence(sequence(hashable))
             Sequence of sorted sequences of external ids.
         """
-        item_ids_ = self.item_id_map.convert_to_internal(item_ids)
-        item_available_ids_: tp.Optional[tp.Sequence[InternalIds]] = None
-        if item_available_ids is not None:
-            item_available_ids_ = [
-                self.item_id_map.convert_to_internal(item_item_set) for item_item_set in item_available_ids
-            ]
-        return self._get_item_list_from_index(item_ids_, top_n, item_available_ids_)
+        pass

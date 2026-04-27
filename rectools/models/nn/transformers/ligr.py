@@ -87,23 +87,7 @@ class LiGRLayer(nn.Module):
         torch.Tensor
             User sequences passed through transformer layers.
         """
-        mha_input = self.layer_norm_1(seqs)
-        mha_output, _ = self.multi_head_attn(
-            mha_input,
-            mha_input,
-            mha_input,
-            attn_mask=attn_mask,
-            key_padding_mask=key_padding_mask,
-            need_weights=False,
-        )
-        gated_skip = torch.nn.functional.sigmoid(self.gating_linear_1(seqs))
-        seqs = seqs + torch.mul(gated_skip, self.dropout_1(mha_output))
-
-        ff_input = self.layer_norm_2(seqs)
-        ff_output = self.feed_forward(ff_input)
-        gated_skip = torch.nn.functional.sigmoid(self.gating_linear_2(seqs))
-        seqs = seqs + torch.mul(gated_skip, self.dropout_2(ff_output))
-        return seqs
+        pass
 
 
 class LiGRLayers(TransformerLayersBase):
@@ -148,15 +132,6 @@ class LiGRLayers(TransformerLayersBase):
         self.bias_in_ff = bias_in_ff
         self.transformer_blocks = nn.ModuleList([self._init_transformer_block() for _ in range(self.n_blocks)])
 
-    def _init_transformer_block(self) -> nn.Module:
-        return LiGRLayer(
-            self.n_factors,
-            self.n_heads,
-            self.dropout_rate,
-            self.ff_factors_multiplier,
-            bias_in_ff=self.bias_in_ff,
-            ff_activation=self.ff_activation,
-        )
 
     def forward(
         self,
@@ -186,6 +161,4 @@ class LiGRLayers(TransformerLayersBase):
         torch.Tensor
             User sequences passed through transformer layers.
         """
-        for block_idx in range(self.n_blocks):
-            seqs = self.transformer_blocks[block_idx](seqs, attn_mask, key_padding_mask)
-        return seqs
+        pass

@@ -95,11 +95,6 @@ class _AUCMetric(DebiasableMetrikAtK):
 
     insufficient_handling: str = field(default="ignore")
 
-    @insufficient_handling.validator
-    def _check_insufficient_handling(self, attribute: str, value: str) -> None:
-        possible_values = {item.value for item in InsufficientHandling.__members__.values()}
-        if value not in possible_values:
-            raise ValueError(f"`insufficient_handling` must be one of the {possible_values}. Got {value}.")
 
     @classmethod
     def fit(
@@ -112,78 +107,18 @@ class _AUCMetric(DebiasableMetrikAtK):
         for later calculation. It can optimize calculations if
         you want calculate different AUC based metrics with different `k` parameter.
         """
-        cls._check(reco, interactions=interactions)
-
-        outer_merged = outer_merge_reco(reco, interactions)
-        recommended_mask = ~outer_merged[Columns.Rank].isna()
-        outer_merged["__tp"] = recommended_mask & outer_merged["__test_positive"]
-        outer_merged["__fp"] = recommended_mask & ~outer_merged["__test_positive"]
-
-        grouped = outer_merged.groupby(Columns.User, sort=False)
-
-        # perform cumcum and sum aggs separately otherwise row order can be affected
-        cumsum_stats = grouped.agg(__fp_cumsum=("__fp", "cumsum"), __test_pos_cumsum=("__test_positive", "cumsum"))
-        stats = grouped.agg(n_pos=("__test_positive", "sum"), n_fp=("__fp", "sum"))
-
-        n_pos = stats["n_pos"].dropna().rename_axis(Columns.User)
-        outer_merged = pd.concat([outer_merged, cumsum_stats[["__fp_cumsum", "__test_pos_cumsum"]]], axis=1)
-
-        if insufficient_handling_needed:
-            # Every user with FP count more then k_max has sufficient recommendations for partial AUC based metrics
-            # We calculate and keep number of false positives for all other users
-            users_n_fp = stats["n_fp"].dropna().rename_axis(Columns.User)
-            n_fp_insufficient = users_n_fp[users_n_fp < k_max]
-            users_with_fn = outer_merged.loc[~recommended_mask, Columns.User].unique()
-            n_fp_insufficient = n_fp_insufficient[n_fp_insufficient.index.isin(users_with_fn)]
-        else:
-            n_fp_insufficient = pd.Series([])
-
-        return AUCFitted(outer_merged, n_pos, n_fp_insufficient)
+        pass
 
     def _get_sufficient_reco_explanation(self) -> str:
         raise NotImplementedError()
 
-    def _handle_insufficient_cases(
-        self, outer_merged: pd.DataFrame, n_pos: pd.Series, n_fp_insufficient: pd.Series
-    ) -> pd.Series:
-        if self.insufficient_handling == InsufficientHandling.IGNORE:
-            return outer_merged, n_pos
-
-        insufficient_users = n_fp_insufficient[n_fp_insufficient < self.k].index.values
-        if len(insufficient_users) == 0:
-            return outer_merged, n_pos
-
-        if self.insufficient_handling == InsufficientHandling.EXCLUDE:
-            outer_merged_suf = outer_merged[~outer_merged[Columns.User].isin(insufficient_users)]
-            n_pos_suf = n_pos[~n_pos.index.isin(insufficient_users)]
-            return outer_merged_suf, n_pos_suf
-
-        raise ValueError(
-            f"""
-            {self.__class__.__name__}@{self.k} metric requires at least {self.k} negatives in
-            recommendations for each user. Or all items from user test interactions ranked in
-            recommendations - meaning that all other recommended items will be negatives.
-            There are {len(insufficient_users)} users with less then required negatives.
-            For correct {self.__class__.__name__} computation please provide each user with sufficient number
-            of recommended items. {self._get_sufficient_reco_explanation()}
-            You can disable this error by specifying `insufficient_handling`="{InsufficientHandling.IGNORE}" or
-            by excluding all users with insuffissient recommendations from metric computation
-            with specifying `insufficient_handling` = "{InsufficientHandling.EXCLUDE}".
-            """
-        )
 
     def _calc_roc_auc(self, cropped_outer_merged: pd.DataFrame, n_pos: pd.Series) -> pd.Series:
         """
         Calculate ROC AUC given that all data has already been prepared, merged, enriched and cropped following
         metric specific logic.
         """
-        auc_numenator_gain = (self.k - cropped_outer_merged["__fp_cumsum"]) * cropped_outer_merged["__tp"]
-        auc_numenator_gain.name = "__auc_numenator_gain"
-        user_auc_numenator = pd.concat([cropped_outer_merged[Columns.User], auc_numenator_gain], axis=1)
-        auc_numenator = user_auc_numenator.groupby(Columns.User)["__auc_numenator_gain"].sum()
-        auc_denominator = n_pos * self.k
-        auc = auc_numenator.rename("numenator").to_frame().join(auc_denominator.rename("denominator"), how="outer")
-        return (auc["numenator"] / auc["denominator"]).fillna(0)
+        pass
 
     def calc(self, reco: pd.DataFrame, interactions: pd.DataFrame) -> float:
         """
@@ -201,8 +136,7 @@ class _AUCMetric(DebiasableMetrikAtK):
         float
             Value of metric (average between users).
         """
-        per_user = self.calc_per_user(reco, interactions)
-        return per_user.mean()
+        pass
 
     def calc_per_user(self, reco: pd.DataFrame, interactions: pd.DataFrame) -> pd.Series:
         """
@@ -220,15 +154,7 @@ class _AUCMetric(DebiasableMetrikAtK):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        is_debiased = False
-        if self.debias_config is not None:
-            interactions = debias_interactions(interactions, self.debias_config)
-            is_debiased = True
-
-        self._check(reco, interactions=interactions)
-        insufficient_handling_needed = self.insufficient_handling != InsufficientHandling.IGNORE
-        fitted = self.fit(reco, interactions, self.k, insufficient_handling_needed)
-        return self.calc_per_user_from_fitted(fitted, is_debiased)
+        pass
 
     def calc_from_fitted(self, fitted: AUCFitted, is_debiased: bool = False) -> float:
         """
@@ -246,8 +172,7 @@ class _AUCMetric(DebiasableMetrikAtK):
         float
             Value of metric (average between users).
         """
-        per_user = self.calc_per_user_from_fitted(fitted, is_debiased)
-        return per_user.mean()
+        pass
 
     def calc_per_user_from_fitted(self, fitted: AUCFitted, is_debiased: bool = False) -> pd.Series:
         """
@@ -345,13 +270,6 @@ class PartialAUC(_AUCMetric):
     array([1., 1.])
     """
 
-    def _get_sufficient_reco_explanation(self) -> str:
-        return f"""
-            It fill be enough to have `n_user_positives` + `PAUC_k` ({self.k}) recommended items for
-            each user. For simplification it will be enough to have max(`n_user_positives`) +
-            `PAUC_k` ({self.k}) recommended items for all users if max(`n_user_positives`) is
-            not too high.
-            """
 
     def calc_per_user_from_fitted(self, fitted: AUCFitted, is_debiased: bool = False) -> pd.Series:
         """
@@ -369,20 +287,13 @@ class PartialAUC(_AUCMetric):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        self._check_debias(is_debiased, obj_name="AUCFitted")
-        outer_merged = fitted.outer_merged_enriched
-        # Keep k first false positives for roc auc computation, keep all predicted test positives
-        cropped = outer_merged[(outer_merged["__fp_cumsum"] < self.k) & (~outer_merged[Columns.Rank].isna())]
-        cropped_suf, n_pos_suf = self._handle_insufficient_cases(
-            outer_merged=cropped, n_pos=fitted.n_pos, n_fp_insufficient=fitted.n_fp_insufficient
-        )
-        return self._calc_roc_auc(cropped_suf, n_pos_suf)
+        pass
 
 
 class PAP(_AUCMetric):
     r"""
     Partial AUC + precision@k (pAp@k) joint classification and ranking metric.
-    pAp@k measures AUC between the top-k irrelevant items and top-β relevant items, where β is the
+    pAp@k measures AUC between the top-k irrelevant items and top-Î² relevant items, where Î² is the
     minimum of k and the number of relevant items. The metric behaves like prec@k when the number of
     relevant items are larger than k and like pAUC otherwise. IMPORTANT: this metric requires more
     then `k` recommended items for each user. It fill be enough to have `k` * 2 recommended items
@@ -456,13 +367,6 @@ class PAP(_AUCMetric):
     array([1., 1.])
     """
 
-    def _get_sufficient_reco_explanation(self) -> str:
-        return f"""
-            It fill be enough to have min(`n_user_positives`, `PAP_k` ({self.k}))  + `PAP_k`
-            ({self.k}) recommended items for each user.
-            For simplification it will be enough to have `PAP_k` ({self.k})) * 2 recommended items
-            for all users.
-            """
 
     def calc_per_user_from_fitted(self, fitted: AUCFitted, is_debiased: bool = False) -> pd.Series:
         """
@@ -480,21 +384,7 @@ class PAP(_AUCMetric):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        self._check_debias(is_debiased, obj_name="AUCFitted")
-        outer_merged = fitted.outer_merged_enriched
-        # Keep k first false positives and k first predicted test positives for roc auc computation
-        cropped = outer_merged[
-            (outer_merged["__test_pos_cumsum"] <= self.k)
-            & (outer_merged["__fp_cumsum"] < self.k)
-            & (~outer_merged[Columns.Rank].isna())
-        ]
-
-        cropped_suf, n_pos_suf = self._handle_insufficient_cases(
-            outer_merged=cropped,
-            n_pos=fitted.n_pos.clip(upper=self.k),
-            n_fp_insufficient=fitted.n_fp_insufficient,
-        )
-        return self._calc_roc_auc(cropped_suf, n_pos_suf)
+        pass
 
 
 AucMetric = tp.Union[PartialAUC, PAP]
@@ -530,24 +420,4 @@ def calc_auc_metrics(
         Dictionary where keys are the same with keys in `metrics`
         and values are metric calculation results.
     """
-    results = {}
-
-    insufficient_handling_needed = any(
-        metric.insufficient_handling != InsufficientHandling.IGNORE for metric in metrics.values()
-    )
-
-    debiased_fit_task = calc_debiased_fit_task(metrics.values(), interactions)
-    fitted_debiased = {}
-    for debias_config_name, (k_max_d, interactions_d) in debiased_fit_task.items():
-        fitted_debiased[debias_config_name] = _AUCMetric.fit(
-            reco, interactions_d, k_max_d, insufficient_handling_needed
-        )
-
-    for name, metric in metrics.items():
-        is_debiased = metric.debias_config is not None
-        results[name] = metric.calc_from_fitted(
-            fitted=fitted_debiased[metric.debias_config],
-            is_debiased=is_debiased,
-        )
-
-    return results
+    pass

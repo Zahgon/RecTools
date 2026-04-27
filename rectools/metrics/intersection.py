@@ -66,8 +66,7 @@ class Intersection(MetricAtK):
         float
             Value of metric (average between users).
         """
-        per_user = self.calc_per_user(reco, ref_reco)
-        return per_user.mean()
+        pass
 
     def calc_per_user(self, reco: pd.DataFrame, ref_reco: pd.DataFrame) -> pd.Series:
         """
@@ -85,25 +84,7 @@ class Intersection(MetricAtK):
         pd.Series:
             Values of metric (index - user id, values - metric value for every user).
         """
-        self._check(reco, ref_reco=ref_reco)
-
-        if ref_reco.shape[0] == 0:
-            return pd.Series(index=pd.Series(name=Columns.User, dtype=int), dtype=np.float64)
-
-        # Optimisation for cross_validate
-        if ref_reco is reco:
-            return pd.Series(
-                data=1,
-                index=pd.Series(data=reco[Columns.User].unique(), name=Columns.User, dtype=int),
-                dtype=np.float64,
-            )
-
-        filtered_reco = reco[reco[Columns.Rank] <= self.k]
-
-        ref_k = self.ref_k if self.ref_k is not None else self.k
-        recall = Recall(k=ref_k)
-
-        return recall.calc_per_user(ref_reco, filtered_reco[Columns.UserItem])
+        pass
 
 
 IntersectionMetric = Intersection
@@ -136,13 +117,4 @@ def calc_intersection_metrics(
         Dictionary where keys are the same as keys in `metrics`
         and values are metric calculation results.
     """
-    results = {}
-
-    for metric_name, metric in metrics.items():
-        if isinstance(ref_reco, pd.DataFrame):
-            results[metric_name] = metric.calc(reco, ref_reco)
-        else:
-            for ref_reco_name, ref_reco_df in ref_reco.items():
-                results[f"{metric_name}_{ref_reco_name}"] = metric.calc(reco, ref_reco_df)
-
-    return results
+    pass

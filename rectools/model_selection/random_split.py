@@ -105,39 +105,3 @@ class RandomSplitter(Splitter):
         self.n_splits = n_splits
         self.test_fold_frac = test_fold_frac
 
-    def _split_without_filter(
-        self,
-        interactions: Interactions,
-        collect_fold_stats: bool = False,
-    ) -> tp.Iterator[tp.Tuple[np.ndarray, np.ndarray, tp.Dict[str, tp.Any]]]:
-        rng = np.random.default_rng(self.random_state)
-        df = interactions.df
-        idx = pd.RangeIndex(0, len(df))
-
-        test_fold_size = int(round(self.test_fold_frac * len(df)))
-        if test_fold_size == 0:
-            raise ValueError(
-                f"Length of interactions ({len(df)}) with test_fold_frac={self.test_fold_frac} leads to empty test part"
-            )
-        if test_fold_size == len(df):
-            raise ValueError(
-                f"Length of interactions ({len(df)}) with test_fold_frac={self.test_fold_frac} "
-                "leads to empty train part: all interactions are related to the test"
-            )
-
-        if self.n_splits * test_fold_size > len(df):
-            raise ValueError(
-                f"Impossible to create {self.n_splits} non-overlapping folds "
-                f"with size {test_fold_size} from {len(df)} interactions"
-            )
-
-        shuffled_idx = rng.permutation(idx)
-        for i_split in range(self.n_splits):
-            left = i_split * test_fold_size
-            right = (i_split + 1) * test_fold_size
-            test_idx = shuffled_idx[left:right]
-            train_idx = np.concatenate((shuffled_idx[:left], shuffled_idx[right:]))
-
-            split_info = {"i_split": i_split}
-
-            yield train_idx, test_idx, split_info

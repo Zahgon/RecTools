@@ -113,35 +113,5 @@ class TimeRangeSplitter(Splitter):
 
     def get_test_fold_borders(self, interactions: Interactions) -> tp.List[tp.Tuple[pd.Timestamp, pd.Timestamp]]:
         """Return datetime borders of test folds based on given test fold sizes and last interaction."""
-        last_dt = interactions.df[Columns.Datetime].max()
-        last_dt_ceiled = last_dt.ceil(self.test_size_unit)
+        pass
 
-        if last_dt_ceiled == last_dt:  # dt is exactly on units border, like `2021-09-06 00:00:00` with unit = "D"
-            last_dt_ceiled += pd.Timedelta(1, unit=self.test_size_unit)
-
-        start_dt = last_dt_ceiled - pd.Timedelta(self.n_splits * self.test_size_value, unit=self.test_size_unit)
-        date_range = pd.date_range(start=start_dt, periods=self.n_splits + 1, freq=self.test_size, tz=last_dt.tz)
-        borders = list(pairwise(date_range))
-        return borders
-
-    def _split_without_filter(
-        self,
-        interactions: Interactions,
-        collect_fold_stats: bool = False,
-    ) -> tp.Iterator[tp.Tuple[np.ndarray, np.ndarray, tp.Dict[str, tp.Any]]]:
-        idx = pd.RangeIndex(0, len(interactions.df))
-
-        test_fold_borders = self.get_test_fold_borders(interactions)
-
-        series_datetime = interactions.df[Columns.Datetime]
-
-        for i_split, (start, end) in enumerate(test_fold_borders):
-            train_mask = series_datetime < start
-            test_mask = (series_datetime >= start) & (series_datetime < end)
-
-            train_idx = idx[train_mask].values
-            test_idx = idx[test_mask].values
-
-            fold_info = {"i_split": i_split, "start": start, "end": end}
-
-            yield train_idx, test_idx, fold_info

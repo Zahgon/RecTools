@@ -61,15 +61,6 @@ class DebiasableMetrikAtK(MetricAtK):
 
     debias_config: DebiasConfig = attr.ib(default=None)
 
-    def _check_debias(self, is_debiased: bool, obj_name: str) -> None:
-        if not is_debiased and self.debias_config is not None:
-            raise ValueError(
-                "You have specified `debias_config` for metric "
-                f"but `{obj_name}` is not de-biased. "
-                f"Please make de-biasing for `{obj_name}` "
-                "and specify `is_debiased` as `True` "
-                "or otherwise use `calc` and `calc_per_user` methods for auto de-biasing."
-            )
 
 
 def debias_interactions(interactions: pd.DataFrame, config: DebiasConfig) -> pd.DataFrame:
@@ -100,36 +91,7 @@ def debias_interactions(interactions: pd.DataFrame, config: DebiasConfig) -> pd.
     pd.DataFrame
         Downsampling interactions.
     """
-    if len(interactions) == 0:
-        return interactions
-
-    interactions_for_debiasing = interactions.copy()
-
-    num_users_interacted_with_item = interactions_for_debiasing.groupby(Columns.Item, sort=False)[
-        Columns.User
-    ].nunique()
-
-    quantiles = num_users_interacted_with_item.quantile(q=[0.25, 0.75])
-    q1, q3 = quantiles.loc[0.25], quantiles.loc[0.75]
-    iqr = q3 - q1
-    max_border = int(q3 + config.iqr_coef * iqr)
-
-    item_outside_max_border = num_users_interacted_with_item[num_users_interacted_with_item > max_border].index
-
-    mask_outside_max_border = interactions_for_debiasing[Columns.Item].isin(item_outside_max_border)
-    interactions_result = interactions_for_debiasing[~mask_outside_max_border]
-    interactions_downsampling = interactions_for_debiasing[mask_outside_max_border]
-
-    interactions_downsampling = (
-        interactions_downsampling.sample(frac=1.0, random_state=config.random_state)
-        .groupby(Columns.Item)
-        .head(max_border)
-    )
-
-    result_dfs = [interactions_result, interactions_downsampling]
-    interactions_result = pd.concat(result_dfs, ignore_index=True)
-
-    return interactions_result
+    pass
 
 
 def calc_debiased_fit_task(
@@ -157,16 +119,7 @@ def calc_debiased_fit_task(
         Dictionary, where key is debias config
         and values are a tuple of the corresponding `k_max` and debiased `interactions`.
     """
-    debiased_interactions = debias_for_metric_configs(metrics, interactions, prev_debiased_interactions)
-
-    max_k_for_config: tp.Dict[DebiasConfig, int] = defaultdict(int)
-    for metric in metrics:
-        max_k_for_config[metric.debias_config] = max(max_k_for_config[metric.debias_config], metric.k)
-
-    result = {
-        config: (max_k_for_config[config], d_interactions) for config, d_interactions in debiased_interactions.items()
-    }
-    return result
+    pass
 
 
 def debias_for_metric_configs(
@@ -191,15 +144,4 @@ def debias_for_metric_configs(
     dict(DebiasConfig->pd.DataFrame])
         Dictionary, where key is debias config and values are debiased `interactions`.
     """
-    configs_new = set(metric.debias_config for metric in metrics)
-    if prev_debiased_interactions is not None:
-        configs_new -= set(prev_debiased_interactions.keys())
-
-    debiased_interactions = {
-        config: debias_interactions(interactions, config) if config is not None else interactions
-        for config in configs_new
-    }
-    if prev_debiased_interactions is not None:
-        debiased_interactions = {**prev_debiased_interactions, **debiased_interactions}
-
-    return debiased_interactions
+    pass

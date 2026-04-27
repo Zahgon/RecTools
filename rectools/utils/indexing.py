@@ -51,16 +51,7 @@ def get_element_ids(elements: np.ndarray, test_elements: np.ndarray) -> np.ndarr
     array([3, 5, 1])
 
     """
-    sort_test_element_ids = np.argsort(test_elements)
-    sorted_test_elements = test_elements[sort_test_element_ids]
-    ids_in_sorted_test_elements = np.searchsorted(sorted_test_elements, elements)
-    try:
-        ids = sort_test_element_ids[ids_in_sorted_test_elements]
-    except IndexError:
-        raise ValueError("All `elements` must be in `test_elements`")
-    if not (test_elements[ids] == elements).all():
-        raise ValueError("All `elements` must be in `test_elements`")
-    return ids
+    pass
 
 
 def get_from_series_by_index(
@@ -118,19 +109,4 @@ def get_from_series_by_index(
     >>> get_from_series_by_index(s, [3, 7, 4], strict=False, return_missing=True)
     (array([30, 40]), array([7]))
     """
-    if strict and return_missing:
-        raise ValueError("You can't use `strict` and `return_missing` together")
-
-    r = series.reindex(ids)
-    if strict:
-        if r.isna().any():
-            raise KeyError("Some indices do not exist")
-    else:
-        if return_missing:
-            missing = r[r.isna()].index.values
-        r.dropna(inplace=True)
-    selected = r.astype(series.dtype).values
-
-    if return_missing:
-        return selected, missing
-    return selected
+    pass

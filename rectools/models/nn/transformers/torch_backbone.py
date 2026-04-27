@@ -165,9 +165,6 @@ class TransformerTorchBackbone(TransformerBackboneBase):
             **kwargs,
         )
 
-    @staticmethod
-    def _convert_mask_to_float(mask: torch.Tensor, query: torch.Tensor) -> torch.Tensor:
-        return torch.zeros_like(mask, dtype=query.dtype).masked_fill_(mask, float("-inf"))
 
     def _merge_masks(
         self, attn_mask: torch.Tensor, key_padding_mask: torch.Tensor, query: torch.Tensor
@@ -194,28 +191,7 @@ class TransformerTorchBackbone(TransformerBackboneBase):
         torch.Tensor. [batch_size * n_heads, session_max_len, session_max_len]
             Merged mask to use as new `attn_mask` with zeroed diagonal elements in last 2 dimensions.
         """
-        batch_size, seq_len, _ = query.shape
-
-        key_padding_mask_expanded = self._convert_mask_to_float(  # [batch_size, session_max_len]
-            key_padding_mask, query
-        ).view(
-            batch_size, 1, seq_len
-        )  # [batch_size, 1, session_max_len]
-
-        attn_mask_expanded = (
-            self._convert_mask_to_float(attn_mask, query)  # [session_max_len, session_max_len]
-            .view(1, seq_len, seq_len)
-            .expand(batch_size, -1, -1)
-        )  # [batch_size, session_max_len, session_max_len]
-
-        merged_mask = attn_mask_expanded + key_padding_mask_expanded
-        res = (
-            merged_mask.view(batch_size, 1, seq_len, seq_len)
-            .expand(-1, self.n_heads, -1, -1)
-            .reshape(-1, seq_len, seq_len)
-        )  # [batch_size * n_heads, session_max_len, session_max_len]
-        torch.diagonal(res, dim1=1, dim2=2).zero_()
-        return res
+        pass
 
     def encode_sessions(self, batch: tp.Dict[str, torch.Tensor], item_embs: torch.Tensor) -> torch.Tensor:
         """
@@ -235,29 +211,7 @@ class TransformerTorchBackbone(TransformerBackboneBase):
         torch.Tensor. [batch_size, session_max_len, n_factors]
             Encoded session embeddings.
         """
-        sessions = batch["x"]  # [batch_size, session_max_len]
-        session_max_len = sessions.shape[1]
-        attn_mask = None
-        key_padding_mask = None
-
-        timeline_mask = (sessions != 0).unsqueeze(-1)  # [batch_size, session_max_len, 1]
-
-        seqs = item_embs[sessions]  # [batch_size, session_max_len, n_factors]
-        seqs = self.pos_encoding_layer(seqs)
-        seqs = self.emb_dropout(seqs)
-
-        if self.use_causal_attn:
-            attn_mask = ~torch.tril(
-                torch.ones((session_max_len, session_max_len), dtype=torch.bool, device=sessions.device)
-            )
-        if self.use_key_padding_mask:
-            key_padding_mask = sessions == 0
-            if attn_mask is not None:  # merge masks to prevent nan gradients for torch < 2.5.0
-                attn_mask = self._merge_masks(attn_mask, key_padding_mask, seqs)
-                key_padding_mask = None
-
-        seqs = self.transformer_layers(seqs, timeline_mask, attn_mask, key_padding_mask, batch=batch)
-        return seqs
+        pass
 
     def forward(
         self,
@@ -280,7 +234,4 @@ class TransformerTorchBackbone(TransformerBackboneBase):
         -------
         torch.Tensor
         """
-        item_embs = self.item_model.get_all_embeddings()  # [n_items + n_item_extra_tokens, n_factors]
-        session_embs = self.encode_sessions(batch, item_embs)  # [batch_size, session_max_len, n_factors]
-        logits = self.similarity_module(session_embs, item_embs, candidate_item_ids)
-        return logits
+        pass

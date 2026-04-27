@@ -47,12 +47,6 @@ class Interactions:
 
     df: pd.DataFrame = attr.ib()
 
-    @staticmethod
-    def _check_columns_present(df: pd.DataFrame) -> None:
-        required_columns = {Columns.User, Columns.Item, Columns.Weight, Columns.Datetime}
-        actual_columns = set(df.columns)
-        if not actual_columns >= required_columns:
-            raise KeyError(f"Missed columns {required_columns - actual_columns}")
 
     @staticmethod
     def convert_weight_and_datetime_types(df: pd.DataFrame) -> None:
@@ -70,37 +64,14 @@ class Interactions:
                 - `Columns.Weight` - interaction weight;
                 - `Columns.Datetime` - interaction timestamp.
         """
-        try:
-            df[Columns.Weight] = df[Columns.Weight].astype(float)
-        except ValueError:
-            raise TypeError(f"Column '{Columns.Weight}' must be numeric")
+        pass
 
-        try:
-            df[Columns.Datetime] = df[Columns.Datetime].astype("datetime64[ns]")
-        except ValueError:
-            raise TypeError(f"Column '{Columns.Datetime}' must be convertible to 'datetime64' type")
 
-    @df.validator
-    def _check_columns_present_validator(self, _: str, df: pd.DataFrame) -> None:
-        self._check_columns_present(df)
-
-    @df.validator
-    def _check_ids(self, _: str, df: pd.DataFrame) -> None:
-        for col in (Columns.User, Columns.Item):
-            if not df[col].dtype.name.startswith(("int", "uint")):
-                raise TypeError(f"Column '{col}' must be integer")
-            if df[col].min() < 0:
-                raise ValueError(f"Column '{col}' values must be >= 0")
 
     def __attrs_post_init__(self) -> None:
         """Convert datetime and weight columns to the right data types."""
         self.convert_weight_and_datetime_types(self.df)
 
-    @staticmethod
-    def _add_extra_cols(df: pd.DataFrame, interactions: pd.DataFrame) -> None:
-        extra_cols = [col for col in interactions.columns if col not in df.columns]
-        for extra_col in extra_cols:
-            df[extra_col] = interactions[extra_col].values
 
     @classmethod
     def from_raw(
@@ -129,21 +100,7 @@ class Interactions:
         -------
             Interactions
         """
-        cls._check_columns_present(interactions)
-
-        df = pd.DataFrame(
-            {
-                Columns.User: user_id_map.convert_to_internal(interactions[Columns.User]),
-                Columns.Item: item_id_map.convert_to_internal(interactions[Columns.Item]),
-            },
-        )
-        df[Columns.Weight] = interactions[Columns.Weight].values
-        df[Columns.Datetime] = interactions[Columns.Datetime].values
-        cls.convert_weight_and_datetime_types(df)
-        if keep_extra_cols:
-            cls._add_extra_cols(df, interactions)
-
-        return cls(df)
+        pass
 
     def get_user_item_matrix(self, include_weights: bool = True, dtype: tp.Type = np.float32) -> sparse.csr_matrix:
         """
@@ -159,21 +116,7 @@ class Interactions:
         -------
         csr_matrix
         """
-        if include_weights:
-            values = self.df[Columns.Weight].values
-        else:
-            values = np.ones(len(self.df))
-
-        csr = sparse.csr_matrix(
-            (
-                values.astype(dtype),
-                (
-                    self.df[Columns.User].values,
-                    self.df[Columns.Item].values,
-                ),
-            ),
-        )
-        return csr
+        pass
 
     def to_external(
         self,
@@ -204,26 +147,4 @@ class Interactions:
         -------
         pd.DataFrame
         """
-        res = pd.DataFrame(
-            {
-                Columns.User: user_id_map.convert_to_external(self.df[Columns.User].values),
-                Columns.Item: item_id_map.convert_to_external(self.df[Columns.Item].values),
-            }
-        )
-        cols_to_add = []
-
-        if include_weight:
-            cols_to_add.append(Columns.Weight)
-        if include_datetime:
-            cols_to_add.append(Columns.Datetime)
-
-        extra_cols = []
-        if isinstance(include_extra_cols, list):
-            extra_cols = [col for col in include_extra_cols if col in self.df and col not in Columns.Interactions]
-        elif include_extra_cols:
-            extra_cols = [col for col in self.df if col not in Columns.Interactions]
-        cols_to_add.extend(extra_cols)
-
-        for col in cols_to_add:
-            res[col] = self.df[col]
-        return res
+        pass

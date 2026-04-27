@@ -64,13 +64,6 @@ class ItemNet(nn.Module):
         self.output_layer = nn.Linear(n_factors, n_factors, bias=False)
         self.activation = activation
 
-    def forward(self, item_features: torch.Tensor) -> torch.Tensor:
-        emb = self.activation(self.embedding_layer(item_features))
-        features = self.activation(self.dense_layer(emb))
-        x = emb + features
-
-        output = self.output_layer(x)
-        return output
 
 
 class UserNet(nn.Module):
@@ -89,15 +82,6 @@ class UserNet(nn.Module):
         self.output_layer = nn.Linear(n_factors * 2, n_factors, bias=False)
         self.activation = activation
 
-    def forward(self, user_features: torch.Tensor, interactions: torch.Tensor) -> torch.Tensor:
-        features_emb = self.activation(self.embedding_features_layer(user_features))
-        interactions_emb = self.activation(self.embedding_interactions_layer(interactions))
-        features_dense = self.activation(self.features_dense_layer(features_emb))
-        features_x = features_emb + features_dense
-        concatenated_features = torch.cat((features_x, interactions_emb), 1)
-
-        output = self.output_layer(concatenated_features)
-        return output
 
 
 class DSSM(LightningModule):
@@ -159,60 +143,17 @@ class DSSM(LightningModule):
         self.weight_decay = weight_decay
         self.log_to_prog_bar = log_to_prog_bar
 
-    def forward(
-        self,
-        item_features_pos: torch.Tensor,
-        item_features_neg: torch.Tensor,
-        user_features: torch.Tensor,
-        interactions: torch.Tensor,
-    ) -> tp.Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        anchor = self.user_net(user_features, interactions)
-        pos = self.item_net(item_features_pos)
-        neg = self.item_net(item_features_neg)
-
-        return anchor, pos, neg
 
     def configure_optimizers(self) -> torch.optim.Adam:
         """Choose what optimizers and learning-rate schedulers to use in optimization"""
-        optimizer = torch.optim.Adam(self.parameters(), lr=self.lr, weight_decay=self.weight_decay)
-        return optimizer
+        pass
 
     def training_step(self, batch: tp.Sequence[torch.Tensor], batch_idx: int) -> torch.Tensor:
         """Compute and return the training loss"""
-        user_features, interactions, pos, neg = batch
-        anchor, positive, negative = self(pos, neg, user_features, interactions)
-        loss = F.triplet_margin_loss(anchor, positive, negative, margin=self.triplet_loss_margin)
-        self.log("loss", loss.item(), prog_bar=self.log_to_prog_bar)
-        return loss
+        pass
 
-    def validation_step(self, batch: tp.Sequence[torch.Tensor], batch_idx: int) -> torch.Tensor:
-        user_features, interactions, pos, neg = batch
-        anchor, positive, negative = self(pos, neg, user_features, interactions)
-        val_loss = F.triplet_margin_loss(anchor, positive, negative, margin=self.triplet_loss_margin)
-        self.log("val_loss", val_loss.item(), prog_bar=self.log_to_prog_bar)
-        return val_loss
 
-    def inference_items(self, dataloader: DataLoader[tp.Any]) -> np.ndarray:
-        batches = []
-        self.eval()
-        for batch in dataloader:
-            item_features = batch
-            with torch.no_grad():
-                v_batch = self.item_net(item_features.to(self.device))
-            batches.append(v_batch)
-        vectors = torch.cat(batches, dim=0).cpu().numpy()
-        return vectors
 
-    def inference_users(self, dataloader: DataLoader[tp.Any]) -> np.ndarray:
-        batches = []
-        self.eval()
-        for batch in dataloader:
-            user_features, interactions = batch
-            with torch.no_grad():
-                v_batch = self.user_net(user_features.to(self.device), interactions.to(self.device))
-            batches.append(v_batch)
-        vectors = torch.cat(batches, dim=0).cpu().numpy()
-        return vectors
 
 
 class DSSMModel(VectorModel):  # pylint: disable=too-many-instance-attributes
@@ -329,86 +270,8 @@ class DSSMModel(VectorModel):  # pylint: disable=too-many-instance-attributes
         self.recommend_n_threads = recommend_n_threads
         self.recommend_use_gpu_ranking = recommend_use_gpu_ranking
 
-    def _fit(self, dataset: Dataset, dataset_valid: tp.Optional[Dataset] = None) -> None:  # type: ignore
-        self.trainer = deepcopy(self._trainer)
 
-        if self._model is None:
-            if dataset.user_features is None or dataset.item_features is None:
-                raise ValueError("DSSM model requires user and item features to be present in the dataset.")
-            self.model = DSSM(
-                n_factors_user=self.n_factors,
-                n_factors_item=self.n_factors,
-                dim_input_user=dataset.user_features.get_sparse().shape[1],
-                dim_input_item=dataset.item_features.get_sparse().shape[1],
-                dim_interactions=dataset.get_user_item_matrix().shape[1],
-            )
-        else:
-            self.model = deepcopy(self._model)
 
-        train_dataset = self.train_dataset_type.from_dataset(dataset)
-        train_dataloader = DataLoader(
-            train_dataset,
-            batch_size=self.batch_size,
-            num_workers=self.dataloader_num_workers,
-            shuffle=True,
-        )
-        valid_dataloader = None
-        if dataset_valid is not None:
-            valid_dataset = self.train_dataset_type.from_dataset(dataset_valid)
-            valid_dataloader = DataLoader(
-                valid_dataset,
-                batch_size=self.batch_size,
-                num_workers=self.dataloader_num_workers,
-                shuffle=False,
-            )
 
-        self.trainer.fit(
-            model=self.model,
-            train_dataloaders=train_dataloader,
-            val_dataloaders=valid_dataloader,
-        )
 
-    def get_vectors(self, dataset: Dataset) -> tp.Tuple[np.ndarray, np.ndarray]:
-        if not self.is_fitted:
-            raise NotFittedError(self.__class__.__name__)
-        user_factors = self._get_users_factors(dataset)
-        item_factors = self._get_items_factors(dataset)
-        return user_factors.embeddings, item_factors.embeddings
 
-    def _get_users_factors(self, dataset: Dataset) -> Factors:
-        dataloader = DataLoader(
-            self.user_dataset_type.from_dataset(dataset),
-            batch_size=self.batch_size,
-            num_workers=self.dataloader_num_workers,
-            shuffle=False,
-        )
-        vectors = self.model.inference_users(dataloader)
-        return Factors(vectors)
-
-    def _get_items_factors(self, dataset: Dataset) -> Factors:
-        dataloader = DataLoader(
-            self.item_dataset_type.from_dataset(dataset),
-            batch_size=self.batch_size,
-            num_workers=self.dataloader_num_workers,
-            shuffle=False,
-        )
-        vectors = self.model.inference_items(dataloader)
-        return Factors(vectors)
-
-    def _recommend_u2i_warm(
-        self,
-        user_ids: InternalIdsArray,
-        dataset: Dataset,
-        k: int,
-        sorted_item_ids_to_recommend: tp.Optional[InternalIdsArray],
-    ) -> InternalRecoTriplet:
-        return self._recommend_u2i(user_ids, dataset, k, False, sorted_item_ids_to_recommend)
-
-    def _recommend_i2i_warm(
-        self,
-        target_ids: InternalIdsArray,
-        dataset: Dataset,
-        k: int,
-        sorted_item_ids_to_recommend: tp.Optional[InternalIdsArray],
-    ) -> InternalRecoTriplet:
-        return self._recommend_i2i(target_ids, dataset, k, sorted_item_ids_to_recommend)

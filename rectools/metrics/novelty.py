@@ -113,19 +113,7 @@ class MeanInvUserFreq(MetricAtK):
         -------
         MIUFFitted
         """
-        cls._check(reco, prev_interactions=prev_interactions)
-        n_interacted_users = prev_interactions[Columns.User].nunique()
-        n_users_per_item = prev_interactions.groupby(Columns.Item)[Columns.User].nunique()
-
-        recommendations_ = reco.loc[reco[Columns.Rank] <= k_max].copy()
-        recommendations_["n_users_per_item"] = recommendations_[Columns.Item].map(n_users_per_item)
-        # cold items are treated as if they were consumed by a single user
-        recommendations_["n_users_per_item"] = recommendations_["n_users_per_item"].fillna(1)
-        recommendations_["item_novelty"] = -np.log2(recommendations_["n_users_per_item"] / n_interacted_users)
-
-        item_novelties = recommendations_[[Columns.User, Columns.Rank, "item_novelty"]]
-        users = reco[Columns.User].unique()
-        return MIUFFitted(item_novelties, users)
+        pass
 
     def calc(self, reco: pd.DataFrame, prev_interactions: pd.DataFrame) -> float:
         """
@@ -144,8 +132,7 @@ class MeanInvUserFreq(MetricAtK):
         float
             Value of metric (average between users).
         """
-        per_user = self.calc_per_user(reco, prev_interactions)
-        return per_user.mean()
+        pass
 
     def calc_from_fitted(self, fitted: MIUFFitted) -> float:
         """
@@ -163,8 +150,7 @@ class MeanInvUserFreq(MetricAtK):
         float
             Value of metric (average between users).
         """
-        per_user = self.calc_per_user_from_fitted(fitted)
-        return per_user.mean()
+        pass
 
     def calc_per_user(self, reco: pd.DataFrame, prev_interactions: pd.DataFrame) -> pd.Series:
         """
@@ -183,8 +169,7 @@ class MeanInvUserFreq(MetricAtK):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        fitted = self.fit(reco, prev_interactions, k_max=self.k)
-        return self.calc_per_user_from_fitted(fitted)
+        pass
 
     def calc_per_user_from_fitted(self, fitted: MIUFFitted) -> pd.Series:
         """
@@ -202,12 +187,7 @@ class MeanInvUserFreq(MetricAtK):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        miuf_at_k = (
-            fitted.item_novelties.loc[fitted.item_novelties[Columns.Rank] <= self.k]
-            .groupby(Columns.User)["item_novelty"]
-            .agg("mean")
-        )
-        return miuf_at_k.reindex(fitted.users).rename(None)
+        pass
 
 
 NoveltyMetric = MeanInvUserFreq
@@ -241,14 +221,4 @@ def calc_novelty_metrics(
         Dictionary where keys are the same as keys in `metrics`
         and values are metric calculation results.
     """
-    results = {}
-
-    # MIUF
-    miuf_metrics: tp.Dict[str, MeanInvUserFreq] = select_by_type(metrics, MeanInvUserFreq)
-    if miuf_metrics:
-        k_max = max(metric.k for metric in miuf_metrics.values())
-        fitted = MeanInvUserFreq.fit(reco, prev_interactions, k_max)
-        for name, metric in miuf_metrics.items():
-            results[name] = metric.calc_from_fitted(fitted)
-
-    return results
+    pass

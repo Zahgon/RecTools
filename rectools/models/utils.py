@@ -41,7 +41,7 @@ def get_viewed_item_ids(user_items: sparse.csr_matrix, user_id: InternalId) -> I
     np.ndarray
         Internal item indices that user has interacted with.
     """
-    return user_items.indices[user_items.indptr[user_id] : user_items.indptr[user_id + 1]]
+    pass
 
 
 def recommend_from_scores(
@@ -82,39 +82,7 @@ def recommend_from_scores(
     np.ndarray
         Array of recommended items, sorted by score descending.
     """
-    if k <= 0:
-        raise ValueError("`k` must be positive")
-
-    items_to_recommend = None
-
-    if sorted_blacklist is not None:
-        if sorted_whitelist is None:
-            sorted_whitelist = np.arange(scores.size)
-        items_to_recommend = sorted_whitelist[~fast_isin_for_sorted_test_elements(sorted_whitelist, sorted_blacklist)]
-    elif sorted_whitelist is not None:
-        items_to_recommend = sorted_whitelist
-
-    if items_to_recommend is not None:
-        scores = scores[items_to_recommend]
-
-    if ascending:
-        scores = -scores
-
-    n_reco = min(k, scores.size)
-    unsorted_reco_positions = scores.argpartition(-n_reco)[-n_reco:]
-    unsorted_reco_scores = scores[unsorted_reco_positions]
-    sorted_reco_positions = unsorted_reco_positions[unsorted_reco_scores.argsort()[::-1]]
-
-    if items_to_recommend is not None:
-        reco_ids = items_to_recommend[sorted_reco_positions]
-    else:
-        reco_ids = sorted_reco_positions
-    reco_scores = scores[sorted_reco_positions]
-
-    if ascending:
-        reco_scores = -reco_scores
-
-    return reco_ids, reco_scores
+    pass
 
 
 def convert_arr_to_implicit_gpu_matrix(arr: np.ndarray) -> tp.Any:
@@ -131,6 +99,4 @@ def convert_arr_to_implicit_gpu_matrix(arr: np.ndarray) -> tp.Any:
     np.ndarray
         implicit.gpu.Matrix from array.
     """
-    # We need to explicitly create copy to handle transposed and sliced arrays correctly
-    # since Matrix is created from a direct copy of the underlying memory block, and `.T` is just a view
-    return implicit.gpu.Matrix(arr.astype(np.float32).copy())  # pragma: no cover
+    pass

@@ -60,8 +60,7 @@ class Splitter:
         iterator(array, array, dict)
             Yields tuples with train part row numbers, test part row numbers and split info.
         """
-        for train_idx, test_idx, split_info in self._split_without_filter(interactions, collect_fold_stats):
-            yield self.filter(interactions, collect_fold_stats, train_idx, test_idx, split_info)
+        pass
 
     def _split_without_filter(
         self,
@@ -118,49 +117,4 @@ class Splitter:
         Tuple(array, array, dict)
             Returns tuple with filtered train part row numbers, test part row numbers and split info.
         """
-        need_ui = self.filter_cold_users or self.filter_cold_items or self.filter_already_seen or collect_fold_stats
-
-        if need_ui:
-            df = interactions.df
-            train_users = df[Columns.User].values[train_idx]
-            train_items = df[Columns.Item].values[train_idx]
-            test_users = df[Columns.User].values[test_idx]
-            test_items = df[Columns.Item].values[test_idx]
-
-        unq_train_users = None
-        unq_train_items = None
-
-        if self.filter_cold_users:
-            unq_train_users = pd.unique(train_users)
-            mask = np.isin(test_users, unq_train_users)
-            test_users = test_users[mask]
-            test_items = test_items[mask]
-            test_idx = test_idx[mask]
-
-        if self.filter_cold_items:
-            unq_train_items = pd.unique(train_items)
-            mask = np.isin(test_items, unq_train_items)
-            test_users = test_users[mask]
-            test_items = test_items[mask]
-            test_idx = test_idx[mask]
-
-        if self.filter_already_seen:
-            mask = get_not_seen_mask(train_users, train_items, test_users, test_items)
-            test_users = test_users[mask]
-            test_items = test_items[mask]
-            test_idx = test_idx[mask]
-
-        if collect_fold_stats:
-            if unq_train_users is None:
-                unq_train_users = pd.unique(train_users)
-            if unq_train_items is None:
-                unq_train_items = pd.unique(train_items)
-
-            split_info["train"] = train_users.size
-            split_info["train_users"] = unq_train_users.size
-            split_info["train_items"] = unq_train_items.size
-            split_info["test"] = test_users.size
-            split_info["test_users"] = pd.unique(test_users).size
-            split_info["test_items"] = pd.unique(test_items).size
-
-        return train_idx, test_idx, split_info
+        pass

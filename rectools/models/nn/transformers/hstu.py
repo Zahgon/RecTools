@@ -83,7 +83,7 @@ class RelativeAttentionBias(torch.nn.Module):
 
     def _quantization_func(self, diff_timestamps: torch.Tensor) -> torch.Tensor:
         """Quantizes the differences between timestamps into discrete buckets."""
-        return (torch.log(torch.abs(diff_timestamps).clamp(min=1)) / 0.301).long()
+        pass
 
     def forward_time_attention(self, all_timestamps: torch.Tensor) -> torch.Tensor:
         """
@@ -96,21 +96,7 @@ class RelativeAttentionBias(torch.nn.Module):
         torch.Tensor (batch_size, session_max_len, session_max_len)
             relative time attention
         """
-        len_expanded = self.session_max_len + 1  # 1 for target item time, needed for time aware
-        batch_size = all_timestamps.size(0)
-        extended_timestamps = torch.cat([all_timestamps, all_timestamps[:, len_expanded - 1 : len_expanded]], dim=1)
-        early_time_binding = extended_timestamps[:, 1:].unsqueeze(2) - extended_timestamps[:, :-1].unsqueeze(1)
-        bucketed_timestamps = torch.clamp(
-            self._quantization_func(early_time_binding),
-            min=0,
-            max=self.num_buckets,
-        ).detach()
-        rel_time_attention = torch.index_select(self.time_weights, dim=0, index=bucketed_timestamps.view(-1)).view(
-            batch_size, len_expanded, len_expanded
-        )
-        # reducted target time
-        rel_time_attention = rel_time_attention[:, :-1, :-1]
-        return rel_time_attention  # (batch_size, session_max_len, session_max_len)
+        pass
 
     def forward_pos_attention(self) -> torch.Tensor:
         """
@@ -120,12 +106,7 @@ class RelativeAttentionBias(torch.nn.Module):
         -------
         torch.Tensor (1, session_max_len, session_max_len)
         """
-        n = self.session_max_len
-        t = nn.functional.pad(self.pos_weights[: 2 * n - 1], [0, n]).repeat(n)
-        t = t[..., :-n].reshape(1, n, 3 * n - 2)
-        r = (2 * n - 1) // 2
-        rel_pos_attention = t[:, :, r:-r]
-        return rel_pos_attention
+        pass
 
     def forward(
         self,
@@ -144,13 +125,7 @@ class RelativeAttentionBias(torch.nn.Module):
         torch.Tensor (batch_size, session_max_len, session_max_len)
             Variate of sum relative pos/time attention
         """
-        batch_size = batch["x"].size(0)
-        rel_attn = torch.zeros((batch_size, self.session_max_len, self.session_max_len)).to(batch["x"].device)
-        if self.relative_time_attention:
-            rel_attn += self.forward_time_attention(batch["unix_ts"])
-        if self.relative_pos_attention:
-            rel_attn += self.forward_pos_attention()
-        return rel_attn
+        pass
 
 
 class STULayer(nn.Module):
@@ -252,47 +227,7 @@ class STULayer(nn.Module):
         torch.Tensor
             User sequences passed through transformer layers.
         """
-        batch_size, _, _ = seqs.shape
-        normed_x = self.norm_input(seqs) * timeline_mask  # prevent null emb convert to not null
-        general_transform = torch.matmul(normed_x, self.uvqk_proj)
-        batched_mm_output = self.silu(general_transform)
-        u, v, q, k = torch.split(
-            batched_mm_output,
-            [
-                self.linear_hidden_dim * self.n_heads,
-                self.linear_hidden_dim * self.n_heads,
-                self.attention_dim * self.n_heads,
-                self.attention_dim * self.n_heads,
-            ],
-            dim=-1,
-        )
-        # (batch_size, n_head, session_max_len, session_max_len), attention on Q, K
-        qk_attn = torch.einsum(
-            "bnhd,bmhd->bhnm",
-            q.view(batch_size, self.session_max_len, self.n_heads, self.attention_dim),
-            k.view(batch_size, self.session_max_len, self.n_heads, self.attention_dim),
-        )
-        # (batch_size, session_max_len, session_max_len).unsqueeze(1) for broadcast
-        qk_attn = qk_attn + self.rel_attn(batch).unsqueeze(1)
-        qk_attn = self.silu(qk_attn) / self.session_max_len
-
-        time_line_mask_reducted = timeline_mask.squeeze(-1)
-        time_line_mask_fix = time_line_mask_reducted.unsqueeze(1) * timeline_mask
-
-        qk_attn = qk_attn * attn_mask.unsqueeze(0).unsqueeze(0) * time_line_mask_fix.unsqueeze(1)
-
-        attn_output = torch.einsum(
-            "bhnm,bmhd->bnhd",
-            qk_attn,
-            v.reshape(batch_size, self.session_max_len, self.n_heads, self.linear_hidden_dim),
-        ).reshape(batch_size, self.session_max_len, self.n_heads * self.linear_hidden_dim)
-
-        attn_output = self.dropout_attn(attn_output)
-        o_input = u * self.norm_attn_output(attn_output) * timeline_mask
-
-        new_outputs = self.output_mlp(self.dropout_mlp(o_input)) + seqs
-
-        return new_outputs
+        pass
 
 
 class STULayers(TransformerLayersBase):
@@ -391,12 +326,7 @@ class STULayers(TransformerLayersBase):
         torch.Tensor
             User sequences passed through transformer layers.
         """
-        attn_mask = (~attn_mask).int()
-        for i in range(self.n_blocks):
-            seqs *= timeline_mask  # [batch_size, session_max_len, n_factors]
-            seqs = self.stu_blocks[i](seqs, batch, attn_mask, timeline_mask, key_padding_mask)
-        seqs *= timeline_mask
-        return seqs
+        pass
 
 
 class HSTUModelConfig(TransformerModelConfig):
@@ -658,63 +588,9 @@ class HSTUModel(TransformerModelBase[HSTUModelConfig]):
             backbone_kwargs=backbone_kwargs,
         )
 
-    def _init_transformer_layers(self) -> TransformerLayersBase:
-        head_dim = self.n_factors // self.n_heads
-        return self.transformer_layers_type(
-            n_blocks=self.n_blocks,
-            n_factors=self.n_factors,
-            n_heads=self.n_heads,
-            session_max_len=self.session_max_len,
-            attention_dim=head_dim,
-            linear_hidden_dim=head_dim,
-            dropout_rate=self.dropout_rate,
-            relative_time_attention=self.relative_time_attention,
-            relative_pos_attention=self.relative_pos_attention,
-            **self._get_kwargs(self.transformer_layers_kwargs),
-        )
 
-    def _init_data_preparator(self) -> None:
-        requires_negatives = self.lightning_module_type.requires_negatives(self.loss)
-        if self.data_preparator_kwargs is None:
-            data_preparator_kwargs = {}
-        else:
-            data_preparator_kwargs = self.data_preparator_kwargs.copy()
-        if self.relative_time_attention:
-            data_preparator_kwargs["add_unix_ts"] = True
-        self.data_preparator = self.data_preparator_type(
-            session_max_len=self.session_max_len,
-            batch_size=self.batch_size,
-            dataloader_num_workers=self.dataloader_num_workers,
-            train_min_user_interactions=self.train_min_user_interactions,
-            negative_sampler=self._init_negative_sampler() if requires_negatives else None,
-            n_negatives=self.n_negatives if requires_negatives else None,
-            get_val_mask_func=self.get_val_mask_func,
-            get_val_mask_func_kwargs=self.get_val_mask_func_kwargs,
-            **data_preparator_kwargs,
-        )
 
-    def _init_similarity_module(self) -> SimilarityModuleBase:
-        if self.similarity_module_kwargs is None:
-            similarity_module_kwargs = {}
-        else:
-            similarity_module_kwargs = self.similarity_module_kwargs.copy()
-        if "distance" not in similarity_module_kwargs:
-            similarity_module_kwargs["distance"] = "cosine"
-        return self.similarity_module_type(**similarity_module_kwargs)
 
-    def _init_pos_encoding_layer(self) -> PositionalEncodingBase:
-        if self.pos_encoding_kwargs is None:
-            pos_encoding_kwargs = {}
-        else:
-            pos_encoding_kwargs = self.pos_encoding_kwargs.copy()
-        if "use_scale_factor" not in pos_encoding_kwargs:
-            pos_encoding_kwargs["use_scale_factor"] = True
-        return self.pos_encoding_type(
-            self.use_pos_emb,
-            self.session_max_len,
-            self.n_factors,
-            **pos_encoding_kwargs,
-        )
 
     @property
     def require_recommend_context(self) -> bool:
@@ -724,6 +600,4 @@ class HSTUModel(TransformerModelBase[HSTUModelConfig]):
         -------
         bool
         """
-        if self.relative_time_attention:
-            return True
-        return False
+        pass

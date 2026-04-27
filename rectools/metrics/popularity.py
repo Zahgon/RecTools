@@ -95,8 +95,7 @@ class AvgRecPopularity(MetricAtK):
         float
             Value of metric (average between users).
         """
-        per_user = self.calc_per_user(reco, prev_interactions)
-        return per_user.mean()
+        pass
 
     def calc_per_user(
         self,
@@ -119,15 +118,7 @@ class AvgRecPopularity(MetricAtK):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        item_popularity = prev_interactions[Columns.Item].value_counts(normalize=self.normalize)
-        item_popularity.name = "popularity"
-
-        reco_k = reco.query(f"{Columns.Rank} <= @self.k")
-        reco_prepared = reco_k.join(item_popularity, on=Columns.Item, how="left")
-        reco_prepared["popularity"] = reco_prepared["popularity"].fillna(0)
-
-        arp = reco_prepared.groupby(Columns.User)["popularity"].mean()
-        return arp
+        pass
 
 
 PopularityMetric = AvgRecPopularity
@@ -161,11 +152,4 @@ def calc_popularity_metrics(
         Dictionary where keys are the same as keys in `metrics`
         and values are metric calculation results.
     """
-    results = {}
-
-    # ARP
-    pop_metrics: tp.Dict[str, AvgRecPopularity] = select_by_type(metrics, AvgRecPopularity)
-    for name, metric in pop_metrics.items():
-        results[name] = metric.calc(reco, prev_interactions)
-
-    return results
+    pass

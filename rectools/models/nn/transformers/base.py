@@ -55,18 +55,10 @@ from .torch_backbone import TransformerBackboneBase, TransformerTorchBackbone
 # ####  --------------  Transformer Model Config  --------------  #### #
 
 
-def _get_class_obj(spec: tp.Any) -> tp.Any:
-    if not isinstance(spec, str):
-        return spec
-    return import_object(spec)
 
 
-def _get_class_obj_sequence(spec: tp.Sequence[tp.Any]) -> tp.Tuple[tp.Any, ...]:
-    return tuple(map(_get_class_obj, spec))
 
 
-def _serialize_type_sequence(obj: tp.Sequence[tp.Type]) -> tp.Tuple[str, ...]:
-    return tuple(map(get_class_or_function_full_path, obj))
 
 
 PositionalEncodingType = tpe.Annotated[
@@ -343,250 +335,30 @@ class TransformerModelBase(ModelBase[TransformerModelConfig_T]):  # pylint: disa
         self.data_preparator: TransformerDataPreparatorBase
         self.fit_trainer: tp.Optional[Trainer] = None
 
-    @staticmethod
-    def _get_kwargs(actual_kwargs: tp.Optional[InitKwargs]) -> InitKwargs:
-        kwargs = {}
-        if actual_kwargs is not None:
-            kwargs = actual_kwargs
-        return kwargs
 
-    def _init_data_preparator(self) -> None:
-        requires_negatives = self.lightning_module_type.requires_negatives(self.loss)
-        self.data_preparator = self.data_preparator_type(
-            session_max_len=self.session_max_len,
-            batch_size=self.batch_size,
-            dataloader_num_workers=self.dataloader_num_workers,
-            train_min_user_interactions=self.train_min_user_interactions,
-            negative_sampler=self._init_negative_sampler() if requires_negatives else None,
-            n_negatives=self.n_negatives if requires_negatives else None,
-            get_val_mask_func=self.get_val_mask_func,
-            get_val_mask_func_kwargs=self.get_val_mask_func_kwargs,
-            **self._get_kwargs(self.data_preparator_kwargs),
-        )
 
-    def _init_trainer(self) -> None:
-        if self.get_trainer_func is None:
-            self._trainer = Trainer(
-                max_epochs=self.epochs,
-                min_epochs=self.epochs,
-                deterministic=self.deterministic,
-                enable_progress_bar=self.verbose > 0,
-                enable_model_summary=self.verbose > 0,
-                logger=self.verbose > 0,
-                enable_checkpointing=False,
-                devices=1,
-            )
-        else:
-            self._trainer = self.get_trainer_func(**self._get_kwargs(self.get_trainer_func_kwargs))
 
-    def _init_negative_sampler(self) -> TransformerNegativeSamplerBase:
-        return self.negative_sampler_type(
-            n_negatives=self.n_negatives,
-            **self._get_kwargs(self.negative_sampler_kwargs),
-        )
 
-    def _construct_item_net(self, dataset: Dataset) -> ItemNetBase:
-        return self.item_net_constructor_type.from_dataset(
-            dataset,
-            self.n_factors,
-            self.dropout_rate,
-            self.item_net_block_types,
-            **self._get_kwargs(self.item_net_constructor_kwargs),
-        )
 
-    def _construct_item_net_from_dataset_schema(self, dataset_schema: DatasetSchema) -> ItemNetBase:
-        return self.item_net_constructor_type.from_dataset_schema(
-            dataset_schema,
-            self.n_factors,
-            self.dropout_rate,
-            self.item_net_block_types,
-            **self._get_kwargs(self.item_net_constructor_kwargs),
-        )
 
-    def _init_pos_encoding_layer(self) -> PositionalEncodingBase:
-        return self.pos_encoding_type(
-            self.use_pos_emb,
-            self.session_max_len,
-            self.n_factors,
-            **self._get_kwargs(self.pos_encoding_kwargs),
-        )
 
-    def _init_transformer_layers(self) -> TransformerLayersBase:
-        return self.transformer_layers_type(
-            n_blocks=self.n_blocks,
-            n_factors=self.n_factors,
-            n_heads=self.n_heads,
-            dropout_rate=self.dropout_rate,
-            **self._get_kwargs(self.transformer_layers_kwargs),
-        )
 
-    def _init_similarity_module(self) -> SimilarityModuleBase:
-        return self.similarity_module_type(**self._get_kwargs(self.similarity_module_kwargs))
 
-    def _init_torch_model(self, item_model: ItemNetBase) -> TransformerBackboneBase:
-        pos_encoding_layer = self._init_pos_encoding_layer()
-        transformer_layers = self._init_transformer_layers()
-        similarity_module = self._init_similarity_module()
-        return self.backbone_type(
-            n_heads=self.n_heads,
-            dropout_rate=self.dropout_rate,
-            item_model=item_model,
-            pos_encoding_layer=pos_encoding_layer,
-            transformer_layers=transformer_layers,
-            similarity_module=similarity_module,
-            use_causal_attn=self.use_causal_attn,
-            use_key_padding_mask=self.use_key_padding_mask,
-            **self._get_kwargs(self.backbone_kwargs),
-        )
 
-    def _init_lightning_model(
-        self,
-        torch_model: TransformerBackboneBase,
-        dataset_schema: DatasetSchemaDict,
-        item_external_ids: ExternalIds,
-        model_config: tp.Dict[str, tp.Any],
-    ) -> None:
-        self.lightning_model = self.lightning_module_type(
-            torch_model=torch_model,
-            dataset_schema=dataset_schema,
-            item_external_ids=item_external_ids,
-            item_extra_tokens=self.data_preparator.item_extra_tokens,
-            data_preparator=self.data_preparator,
-            model_config=model_config,
-            lr=self.lr,
-            loss=self.loss,
-            gbce_t=self.gbce_t,
-            verbose=self.verbose,
-            train_loss_name=self.train_loss_name,
-            val_loss_name=self.val_loss_name,
-            adam_betas=(0.9, 0.98),
-            **self._get_kwargs(self.lightning_module_kwargs),
-        )
 
-    def _build_model_from_dataset(self, dataset: Dataset) -> None:
-        self.data_preparator.process_dataset_train(dataset)
-        item_model = self._construct_item_net(self.data_preparator.train_dataset)
-        torch_model = self._init_torch_model(item_model)
 
-        dataset_schema = self.data_preparator.train_dataset.get_schema()
-        item_external_ids = self.data_preparator.train_dataset.item_id_map.external_ids
-        model_config = self.get_config(simple_types=True)
-        self._init_lightning_model(
-            torch_model=torch_model,
-            dataset_schema=dataset_schema,
-            item_external_ids=item_external_ids,
-            model_config=model_config,
-        )
 
-    def _fit(
-        self,
-        dataset: Dataset,
-    ) -> None:
-        self._build_model_from_dataset(dataset)
-        train_dataloader = self.data_preparator.get_dataloader_train()
-        val_dataloader = self.data_preparator.get_dataloader_val()
-        self.fit_trainer = deepcopy(self._trainer)
-        self.fit_trainer.fit(self.lightning_model, train_dataloader, val_dataloader)
 
-    def _custom_transform_dataset_u2i(
-        self,
-        dataset: Dataset,
-        users: ExternalIds,
-        on_unsupported_targets: ErrorBehaviour,
-        context: tp.Optional[pd.DataFrame] = None,
-    ) -> Dataset:
-        return self.data_preparator.transform_dataset_u2i(dataset, users, context)
 
-    def _custom_transform_dataset_i2i(
-        self, dataset: Dataset, target_items: ExternalIds, on_unsupported_targets: ErrorBehaviour
-    ) -> Dataset:
-        return self.data_preparator.transform_dataset_i2i(dataset)
 
-    def _fit_partial(
-        self,
-        dataset: Dataset,
-        min_epochs: int,
-        max_epochs: int,
-    ) -> None:
-        if not self.is_fitted:
-            self._build_model_from_dataset(dataset)
-            self.fit_trainer = deepcopy(self._trainer)
-        else:
-            # assumed that dataset is same as in `fit` or as in first call to `fit_partial`
-            # currently new datasets is not supported due to difficulties with
-            # handling id maps and item (user) features
-            self.data_preparator.process_dataset_train(dataset)
-            if self.fit_trainer is None:
-                raise RuntimeError("expected to have fit_trainer set")
 
-        train_dataloader = self.data_preparator.get_dataloader_train()
-        val_dataloader = self.data_preparator.get_dataloader_val()
-
-        self.lightning_model.train()
-
-        # if checkpoint is from ModelCheckpoint callback (and saved at end of epoch)
-        # its epoch value equal to num of data epochs - 1 (as epoch is not ended in checkpoint time)
-        # so instead of `fit_trainer.current_epoch` we use `count of ready epochs`
-        current_epoch = self.fit_trainer.fit_loop.epoch_progress.current.ready
-        self.fit_trainer.fit_loop.max_epochs = current_epoch + max_epochs
-        self.fit_trainer.fit_loop.min_epochs = current_epoch + min_epochs
-        self.fit_trainer.fit(self.lightning_model, train_dataloader, val_dataloader)
-
-    def _recommend_u2i(
-        self,
-        user_ids: InternalIdsArray,
-        dataset: Dataset,  # [n_rec_users x n_items + n_item_extra_tokens]
-        k: int,
-        filter_viewed: bool,
-        sorted_item_ids_to_recommend: tp.Optional[InternalIdsArray],  # model_internal
-    ) -> InternalRecoTriplet:
-        if sorted_item_ids_to_recommend is None:
-            sorted_item_ids_to_recommend = self.data_preparator.get_known_items_sorted_internal_ids()  # model internal
-
-        recommend_dataloader = self.data_preparator.get_dataloader_recommend(dataset, self.recommend_batch_size)
-        return self.lightning_model._recommend_u2i(  # pylint: disable=protected-access
-            user_ids=user_ids,
-            recommend_dataloader=recommend_dataloader,
-            sorted_item_ids_to_recommend=sorted_item_ids_to_recommend,
-            k=k,
-            filter_viewed=filter_viewed,
-            dataset=dataset,
-            torch_device=self.recommend_torch_device,
-        )
-
-    def _recommend_i2i(
-        self,
-        target_ids: InternalIdsArray,  # model internal
-        dataset: Dataset,
-        k: int,
-        sorted_item_ids_to_recommend: tp.Optional[InternalIdsArray],
-    ) -> InternalRecoTriplet:
-        if sorted_item_ids_to_recommend is None:
-            sorted_item_ids_to_recommend = self.data_preparator.get_known_items_sorted_internal_ids()
-
-        return self.lightning_model._recommend_i2i(  # pylint: disable=protected-access
-            target_ids=target_ids,
-            sorted_item_ids_to_recommend=sorted_item_ids_to_recommend,
-            k=k,
-            torch_device=self.recommend_torch_device,
-        )
 
     @property
     def torch_model(self) -> TransformerBackboneBase:
         """Pytorch model."""
-        return self.lightning_model.torch_model
+        pass
 
-    @classmethod
-    def _from_config(cls, config: TransformerModelConfig_T) -> tpe.Self:
-        params = config.model_dump()
-        params.pop("cls")
-        return cls(**params)
 
-    def _get_config(self) -> TransformerModelConfig_T:
-        attrs = self.config_class.model_json_schema(mode="serialization")["properties"].keys()
-        params = {attr: getattr(self, attr) for attr in attrs if attr != "cls"}
-        params["cls"] = self.__class__
-        return self.config_class(**params)
 
     @classmethod
     def _model_from_checkpoint(
@@ -608,50 +380,7 @@ class TransformerModelBase(ModelBase[TransformerModelConfig_T]):  # pylint: disa
         -------
         Model instance.
         """
-        model_config = checkpoint["hyper_parameters"]["model_config"]
-        loaded = cls.from_config(model_config)
-        loaded.is_fitted = True
-        dataset_schema = checkpoint["hyper_parameters"]["dataset_schema"]
-        dataset_schema = DatasetSchema.model_validate(dataset_schema)
-
-        # Update data preparator
-        item_external_ids = checkpoint["hyper_parameters"]["item_external_ids"]
-        loaded.data_preparator.item_id_map = IdMap(item_external_ids)
-        loaded.data_preparator._init_extra_token_ids()  # pylint: disable=protected-access
-
-        # Init and update torch model and lightning model
-        item_model = loaded._construct_item_net_from_dataset_schema(dataset_schema)
-        torch_model = loaded._init_torch_model(item_model)
-        loaded._init_lightning_model(
-            torch_model=torch_model,
-            dataset_schema=dataset_schema,
-            item_external_ids=item_external_ids,
-            model_config=model_config,
-        )
-
-        try:
-            temp_file = None
-            actual_ckpt_path = ckpt_path
-            if actual_ckpt_path is None:
-                temp_file = NamedTemporaryFile()  # pylint: disable=consider-using-with
-                actual_ckpt_path = temp_file.name
-                torch.save(checkpoint, actual_ckpt_path)
-
-            loaded.fit_trainer = deepcopy(loaded._trainer)
-            # use stub dataset to load trainer state
-            loaded.fit_trainer.fit(
-                loaded.lightning_model,
-                ckpt_path=actual_ckpt_path,
-                train_dataloaders=DataLoader(TensorDataset(torch.Tensor())),
-            )
-
-        finally:
-            if temp_file is not None:
-                temp_file.close()
-
-        loaded.lightning_model.is_fitted = True
-
-        return loaded
+        pass
 
     def __getstate__(self) -> object:
         if self.is_fitted:
@@ -700,14 +429,7 @@ class TransformerModelBase(ModelBase[TransformerModelConfig_T]):  # pylint: disa
         -------
         Model instance.
         """
-        checkpoint = torch.load(checkpoint_path, map_location=map_location, weights_only=False)
-        if model_params_update:
-            prev_model_config = checkpoint["hyper_parameters"]["model_config"]
-            prev_config_flatten = make_dict_flat(prev_model_config)
-            prev_config_flatten.update(model_params_update)
-            checkpoint["hyper_parameters"]["model_config"] = unflatten_dict(prev_config_flatten)
-        loaded = cls._model_from_checkpoint(checkpoint, ckpt_path=checkpoint_path)
-        return loaded
+        pass
 
     def load_weights_from_checkpoint(self, checkpoint_path: tp.Union[str, Path]) -> None:
         """
@@ -718,7 +440,4 @@ class TransformerModelBase(ModelBase[TransformerModelConfig_T]):  # pylint: disa
         checkpoint_path: Union[str, Path]
             Path to checkpoint location.
         """
-        if self.fit_trainer is None:
-            raise RuntimeError("Model weights cannot be loaded from checkpoint into unfitted model")
-        checkpoint = torch.load(checkpoint_path, weights_only=False)
-        self.lightning_model.load_state_dict(checkpoint["state_dict"])
+        pass

@@ -70,23 +70,7 @@ class CatBoostReranker(Reranker):
         Pool
             A CatBoost Pool object ready for training.
         """
-        if self.is_classifier:
-            pool_kwargs = {
-                "data": candidates_with_target.drop(columns=Columns.UserItem + [Columns.Target]),
-                "label": candidates_with_target[Columns.Target],
-            }
-        else:
-            candidates_with_target = candidates_with_target.sort_values(by=[Columns.User])
-            pool_kwargs = {
-                "data": candidates_with_target.drop(columns=Columns.UserItem + [Columns.Target]),
-                "label": candidates_with_target[Columns.Target],
-                "group_id": candidates_with_target[Columns.User].values,
-            }
-
-        if self.pool_kwargs is not None:
-            pool_kwargs.update(self.pool_kwargs)
-
-        return Pool(**pool_kwargs)
+        pass
 
     def fit(self, candidates_with_target: pd.DataFrame) -> None:
         """
@@ -103,10 +87,4 @@ class CatBoostReranker(Reranker):
         -------
         None
         """
-        training_pool = self.prepare_training_pool(candidates_with_target)
-
-        fit_kwargs = {"X": training_pool}
-        if self.fit_kwargs is not None:
-            fit_kwargs.update(self.fit_kwargs)
-
-        self.model.fit(**fit_kwargs)
+        pass

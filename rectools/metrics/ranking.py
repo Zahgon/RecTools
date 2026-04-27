@@ -60,8 +60,7 @@ class _RankingMetric(DebiasableMetrikAtK):
         float
             Value of metric (average between users).
         """
-        per_user = self.calc_per_user(reco, interactions)
-        return per_user.mean()
+        pass
 
     def calc_per_user(self, reco: pd.DataFrame, interactions: pd.DataFrame) -> pd.Series:
         """
@@ -191,47 +190,7 @@ class MAP(_RankingMetric):
         -------
         MAPFitted
         """
-        users = np.unique(merged[Columns.User])
-        if users.size == 0:
-            prec_at_k_csr = sparse.csr_matrix(np.array([]).reshape(0, 0))
-            return MAPFitted(prec_at_k_csr, users, np.array([]))
-
-        n_relevant_items = merged.groupby(Columns.User, sort=False)[Columns.Item].agg("size")[users].values
-
-        user_to_idx_map = pd.Series(np.arange(users.size), index=users)
-        df_prepared = merged.query(f"{Columns.Rank} <= @k_max")
-        csr = sparse.csr_matrix(
-            (
-                np.ones(len(df_prepared)),
-                (
-                    df_prepared[Columns.User].map(user_to_idx_map),
-                    df_prepared[Columns.Rank].round().astype(int),
-                ),
-            ),
-            shape=(users.size, k_max + 1),  # +1 because numeration from 0, but ranks from 1
-        )
-
-        # Now let calc cumulative ranks - it's equal to number of relevant items at k
-        # Here rows - users, columns - all possible k
-        full_cumsum = np.cumsum(csr.data)
-        n_row_elements = np.diff(csr.indptr)
-        row_sums = np.asarray(csr.sum(axis=1)).ravel()
-        sum_n_elements_in_prev_rows = np.repeat(
-            # add [0] because no elements before first row
-            np.concatenate((np.array([0]), np.cumsum(row_sums)[:-1])),
-            n_row_elements,
-        )
-
-        n_relevant_items_at_k = csr
-        n_relevant_items_at_k.data = full_cumsum - sum_n_elements_in_prev_rows
-
-        # And finally calculate precision for every k
-        counts = np.arange(k_max + 1)
-        counts_indexed = counts[n_relevant_items_at_k.indices]
-        prec_at_k = n_relevant_items_at_k
-        prec_at_k.data = prec_at_k.data / counts_indexed
-
-        return MAPFitted(prec_at_k, users, n_relevant_items)
+        pass
 
     def calc_per_user(self, reco: pd.DataFrame, interactions: pd.DataFrame) -> pd.Series:
         """
@@ -249,15 +208,7 @@ class MAP(_RankingMetric):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        is_debiased = False
-        if self.debias_config is not None:
-            interactions = debias_interactions(interactions, self.debias_config)
-            is_debiased = True
-
-        self._check(reco, interactions=interactions)
-        merged_reco = merge_reco(reco, interactions)
-        fitted = self.fit(merged_reco, k_max=self.k)
-        return self.calc_per_user_from_fitted(fitted, is_debiased)
+        pass
 
     def calc_per_user_from_fitted(self, fitted: MAPFitted, is_debiased: bool = False) -> pd.Series:
         """
@@ -277,15 +228,7 @@ class MAP(_RankingMetric):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        self._check_debias(is_debiased, obj_name="MAPFitted")
-        valid_precisions = fitted.precision_at_k[:, 1 : self.k + 1]
-        sum_precisions = np.asarray(valid_precisions.sum(axis=1)).reshape(-1)
-        if self.divide_by_k:
-            sum_precisions = sum_precisions / self.k
-        else:
-            sum_precisions = sum_precisions / fitted.n_relevant_items
-        avg_precisions = pd.Series(sum_precisions, index=pd.Series(fitted.users, name=Columns.User)).rename(None)
-        return avg_precisions
+        pass
 
     def calc_from_fitted(self, fitted: MAPFitted, is_debiased: bool = False) -> float:
         """
@@ -305,8 +248,7 @@ class MAP(_RankingMetric):
         float
             Value of metric (average between users).
         """
-        per_user = self.calc_per_user_from_fitted(fitted, is_debiased)
-        return per_user.mean()
+        pass
 
 
 @attr.s
@@ -395,9 +337,7 @@ class NDCG(_RankingMetric):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        self._check(reco, interactions=interactions)
-        merged_reco = merge_reco(reco, interactions)
-        return self.calc_per_user_from_merged(merged_reco)
+        pass
 
     def calc_from_merged(self, merged: pd.DataFrame, is_debiased: bool = False) -> float:
         """
@@ -416,8 +356,7 @@ class NDCG(_RankingMetric):
         float
             Value of metric (average between users).
         """
-        per_user = self.calc_per_user_from_merged(merged, is_debiased)
-        return per_user.mean()
+        pass
 
     def calc_per_user_from_merged(self, merged: pd.DataFrame, is_debiased: bool = False) -> pd.Series:
         """
@@ -436,39 +375,7 @@ class NDCG(_RankingMetric):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        if not is_debiased and self.debias_config is not None:
-            merged = debias_interactions(merged, self.debias_config)
-
-        # DCG
-        # Avoid division by 0 with `+1` for rank value in denominator before taking logarithm
-        merged["__DCG"] = (merged[Columns.Rank] <= self.k).astype(int) / log_at_base(
-            merged[Columns.Rank] + 1, self.log_base
-        )
-        ranks = np.arange(1, self.k + 1)
-        discounted_gains = 1 / log_at_base(ranks + 1, self.log_base)
-
-        if self.divide_by_achievable:
-            grouped = merged.groupby(Columns.User, sort=False)
-            stats = grouped.agg(n_items=(Columns.Item, "count"), dcg=("__DCG", "sum"))
-
-            # IDCG
-            n_items_to_ndcg_map = dict(zip(ranks, discounted_gains.cumsum()))
-            n_items_to_ndcg_map[0] = 0
-            idcg = stats["n_items"].clip(upper=self.k).map(n_items_to_ndcg_map)
-
-            # NDCG
-            ndcg = stats["dcg"] / idcg
-
-        else:
-            idcg = discounted_gains.sum()
-            ndcg = (
-                pd.DataFrame({Columns.User: merged[Columns.User], "__ndcg": merged["__DCG"] / idcg})
-                .groupby(Columns.User, sort=False)["__ndcg"]
-                .sum()
-            )
-
-        del merged["__DCG"]
-        return ndcg.rename(None)
+        pass
 
 
 class MRR(_RankingMetric):
@@ -539,9 +446,7 @@ class MRR(_RankingMetric):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        self._check(reco, interactions=interactions)
-        merged_reco = merge_reco(reco, interactions)
-        return self.calc_per_user_from_merged(merged_reco)
+        pass
 
     def calc_per_user_from_merged(self, merged: pd.DataFrame, is_debiased: bool = False) -> pd.Series:
         """
@@ -560,16 +465,7 @@ class MRR(_RankingMetric):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        if not is_debiased and self.debias_config is not None:
-            merged = debias_interactions(merged, self.debias_config)
-
-        cutted_rank = np.where(merged[Columns.Rank] <= self.k, merged[Columns.Rank], np.nan)
-        min_rank_per_user = (
-            pd.DataFrame({Columns.User: merged[Columns.User], "__cutted_rank": cutted_rank})
-            .groupby(Columns.User, sort=False)["__cutted_rank"]
-            .min()
-        )
-        return (1.0 / min_rank_per_user).fillna(0).rename(None)
+        pass
 
     def calc_from_merged(self, merged: pd.DataFrame, is_debiased: bool = False) -> float:
         """
@@ -588,8 +484,7 @@ class MRR(_RankingMetric):
         float
             Value of metric (average between users).
         """
-        per_user = self.calc_per_user_from_merged(merged, is_debiased)
-        return per_user.mean()
+        pass
 
 
 RankingMetric = tp.Union[NDCG, MAP, MRR]
@@ -622,26 +517,4 @@ def calc_ranking_metrics(
         Dictionary where keys are the same with keys in `metrics`
         and values are metric calculation results.
     """
-    results = {}
-
-    merged_debiased = None
-    for ranking_metric_cls in [NDCG, MRR]:
-        ranking_metrics: tp.Dict[str, tp.Union[NDCG, MRR]] = select_by_type(metrics, ranking_metric_cls)
-        merged_debiased = debias_for_metric_configs(ranking_metrics.values(), merged)
-        for name, metric in ranking_metrics.items():
-            results[name] = metric.calc_from_merged(merged_debiased[metric.debias_config], is_debiased=True)
-
-    map_metrics: tp.Dict[str, MAP] = select_by_type(metrics, MAP)
-    if map_metrics:
-        debiased_fit_task = calc_debiased_fit_task(map_metrics.values(), merged, merged_debiased)
-        fitted_debiased = {}
-        for debias_config, (k_max_d, merged_d) in debiased_fit_task.items():
-            fitted_debiased[debias_config] = MAP.fit(merged_d, k_max_d)
-
-        for name, map_metric in map_metrics.items():
-            is_debiased = map_metric.debias_config is not None
-            results[name] = map_metric.calc_from_fitted(
-                fitted=fitted_debiased[map_metric.debias_config], is_debiased=is_debiased
-            )
-
-    return results
+    pass

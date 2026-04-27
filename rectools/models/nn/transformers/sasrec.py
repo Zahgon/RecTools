@@ -92,78 +92,12 @@ class SASRecDataPreparator(TransformerDataPreparatorBase):
         Do left padding until `session_max_len` is reached.
         Split to `x`, `y`, and `yw`.
         """
-        batch_size = len(batch)
-        x = np.zeros((batch_size, self.session_max_len))
-        y = np.zeros((batch_size, self.session_max_len))
-        yw = np.zeros((batch_size, self.session_max_len))
-        for i, (ses, ses_weights, _) in enumerate(batch):
-            x[i, -len(ses) + 1 :] = ses[:-1]  # ses: [session_len] -> x[i]: [session_max_len]
-            y[i, -len(ses) + 1 :] = ses[1:]  # ses: [session_len] -> y[i]: [session_max_len]
-            yw[i, -len(ses) + 1 :] = ses_weights[1:]  # ses_weights: [session_len] -> yw[i]: [session_max_len]
+        pass
 
-        batch_dict = {"x": torch.LongTensor(x), "y": torch.LongTensor(y), "yw": torch.FloatTensor(yw)}
-        if self.negative_sampler is not None:
-            batch_dict["negatives"] = self.negative_sampler.get_negatives(
-                batch_dict, lowest_id=self.n_item_extra_tokens, highest_id=self.item_id_map.size
-            )
-        if self.add_unix_ts:
-            t = np.zeros((batch_size, self.session_max_len + 1))  # +1 target item timestamp
-            for i, (ses, _, extras) in enumerate(batch):
-                t[i, -len(ses) :] = extras["unix_ts"]
-                len_to_pad = self.session_max_len + 1 - len(ses)
-                if len_to_pad > 0:
-                    t[i, :len_to_pad] = t[i, len_to_pad]
-            batch_dict.update({"unix_ts": torch.LongTensor(t)})
-        return batch_dict
-
-    def _collate_fn_val(self, batch: tp.List[BatchElement]) -> Dict[str, torch.Tensor]:
-        batch_size = len(batch)
-        x = np.zeros((batch_size, self.session_max_len))
-        y = np.zeros((batch_size, 1))  # Only leave-one-strategy is supported for losses
-        yw = np.zeros((batch_size, 1))  # Only leave-one-strategy is supported for losses
-        for i, (ses, ses_weights, _) in enumerate(batch):
-            input_session = [ses[idx] for idx, weight in enumerate(ses_weights) if weight == 0]
-
-            # take only first target for leave-one-strategy
-            target_idx = [idx for idx, weight in enumerate(ses_weights) if weight != 0][0]
-
-            # ses: [session_len] -> x[i]: [session_max_len]
-            x[i, -len(input_session) :] = input_session[-self.session_max_len :]
-            y[i, -1:] = ses[target_idx]  # y[i]: [1]
-            yw[i, -1:] = ses_weights[target_idx]  # yw[i]: [1]
-
-        batch_dict = {"x": torch.LongTensor(x), "y": torch.LongTensor(y), "yw": torch.FloatTensor(yw)}
-        if self.negative_sampler is not None:
-            batch_dict["negatives"] = self.negative_sampler.get_negatives(
-                batch_dict, lowest_id=self.n_item_extra_tokens, highest_id=self.item_id_map.size, session_len_limit=1
-            )
-        if self.add_unix_ts:
-            t = np.zeros((batch_size, self.session_max_len + 1))  # +1 target item timestamp
-            for i, (ses, _, extras) in enumerate(batch):
-                t[i, -len(ses) + 1 :] = extras["unix_ts"][1:]
-                len_to_pad = self.session_max_len + 2 - len(ses)
-                if len_to_pad > 0:
-                    t[i, :len_to_pad] = t[i, len_to_pad]
-            batch_dict.update({"unix_ts": torch.LongTensor(t)})
-        return batch_dict
 
     def _collate_fn_recommend(self, batch: tp.List[BatchElement]) -> Dict[str, torch.Tensor]:
         """Right truncation, left padding to session_max_len"""
-        batch_size = len(batch)
-        x = np.zeros((batch_size, self.session_max_len))
-        if self.add_unix_ts:
-            t = np.zeros((batch_size, self.session_max_len + 1))
-            for i, (ses, _, extras) in enumerate(batch):
-                ses = ses[:-1]  # drop dummy item
-                x[i, -len(ses) :] = ses[-self.session_max_len :]
-                t[i, -(len(ses) + 1) :] = extras["unix_ts"][-(self.session_max_len + 1) :]
-                len_to_pad = self.session_max_len - len(ses)
-                if len_to_pad > 0:
-                    t[i, :len_to_pad] = t[i, len_to_pad]
-            return {"x": torch.LongTensor(x), "unix_ts": torch.LongTensor(t)}
-        for i, (ses, _, _) in enumerate(batch):
-            x[i, -len(ses) :] = ses[-self.session_max_len :]
-        return {"x": torch.LongTensor(x)}
+        pass
 
 
 class SASRecTransformerLayer(nn.Module):
@@ -218,16 +152,7 @@ class SASRecTransformerLayer(nn.Module):
         torch.Tensor
             User sequences passed through transformer layers.
         """
-        q = self.q_layer_norm(seqs)
-        mha_output, _ = self.multi_head_attn(
-            q, seqs, seqs, attn_mask=attn_mask, key_padding_mask=key_padding_mask, need_weights=False
-        )
-        seqs = q + mha_output
-        ff_input = self.ff_layer_norm(seqs)
-        seqs = self.feed_forward(ff_input)
-        seqs = self.dropout(seqs)
-        seqs += ff_input
-        return seqs
+        pass
 
 
 class SASRecTransformerLayers(TransformerLayersBase):
@@ -296,12 +221,7 @@ class SASRecTransformerLayers(TransformerLayersBase):
         torch.Tensor
             User sequences passed through transformer layers.
         """
-        for i in range(self.n_blocks):
-            seqs *= timeline_mask  # [batch_size, session_max_len, n_factors]
-            seqs = self.transformer_blocks[i](seqs, attn_mask, key_padding_mask)
-        seqs *= timeline_mask
-        seqs = self.last_layernorm(seqs)
-        return seqs
+        pass
 
 
 class SASRecModelConfig(TransformerModelConfig):

@@ -38,12 +38,4 @@ def get_context(df: pd.DataFrame) -> pd.DataFrame:
         A DataFrame with one row per user, representing the earliest
         context data for that user.
     """
-    df = df.copy()
-    if Columns.Weight not in df.columns:
-        df[Columns.Weight] = 1.0
-    Interactions.convert_weight_and_datetime_types(df)
-    earliest = df.groupby(Columns.User)[Columns.Datetime].idxmin()
-    context = df.loc[earliest]
-    if Columns.Item in context:
-        context.drop(columns=[Columns.Item], inplace=True)
-    return context
+    pass

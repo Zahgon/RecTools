@@ -103,121 +103,14 @@ class TorchRanker:
         (InternalIds, InternalIds, Scores)
             Array of subject ids, array of recommended items, sorted by score descending and array of scores.
         """
-        # pylint: disable=too-many-locals
-        if filter_pairs_csr is not None and filter_pairs_csr.shape[0] != len(subject_ids):
-            explanation = "Number of rows in `filter_pairs_csr` must be equal to `len(sublect_ids)`"
-            raise ValueError(explanation)
-
-        if sorted_object_whitelist is None:
-            sorted_object_whitelist = np.arange(self.objects_factors.shape[0])
-
-        subject_ids = np.asarray(subject_ids)
-
-        if k is None:
-            k = len(sorted_object_whitelist)
-
-        user_embs = self.subjects_factors[subject_ids]
-        item_embs = self.objects_factors[sorted_object_whitelist]
-
-        user_embs_dataset = TensorDataset(torch.arange(user_embs.shape[0]), user_embs)
-        dataloader = DataLoader(user_embs_dataset, batch_size=self.batch_size, shuffle=False)
-        mask_values = float("-inf")
-        all_top_scores_list = []
-        all_top_inds_list = []
-        all_target_inds_list = []
-        with torch.no_grad():
-            for (
-                cur_user_emb_inds,
-                cur_user_embs,
-            ) in dataloader:
-                scores = self._scorer(
-                    cur_user_embs.to(self.device),
-                    item_embs.to(self.device),
-                )
-
-                if filter_pairs_csr is not None:
-                    # Convert cur_user_emb_inds to numpy to avoid
-                    # AttributeError: 'torch.dtype' object has no attribute 'kind'
-                    cur_user_filter_pairs_csr = filter_pairs_csr[cur_user_emb_inds.cpu().numpy()]
-                    whitelisted_filter_matrix = cur_user_filter_pairs_csr.toarray()[:, sorted_object_whitelist]
-                    mask = torch.from_numpy(whitelisted_filter_matrix).to(scores.device) != 0
-                    scores = torch.masked_fill(scores, mask, mask_values)
-
-                top_scores, top_inds = torch.topk(
-                    scores,
-                    k=min(k, scores.shape[1]),
-                    dim=1,
-                    sorted=True,
-                    largest=self._higher_is_better,
-                )
-                all_top_scores_list.append(top_scores.cpu().numpy())
-                all_top_inds_list.append(top_inds.cpu().numpy())
-                all_target_inds_list.append(cur_user_emb_inds.cpu().numpy())
-
-        all_top_scores = np.concatenate(all_top_scores_list, axis=0)
-        all_top_inds = np.concatenate(all_top_inds_list, axis=0)
-        all_target_inds = np.concatenate(all_target_inds_list, axis=0)
-
-        # flatten and convert inds back to input ids
-        all_scores = all_top_scores.flatten()
-        all_target_ids = subject_ids[all_target_inds].repeat(all_top_inds.shape[1])
-        all_reco_ids = sorted_object_whitelist[all_top_inds].flatten()
-
-        # filter masked items if they appeared at top
-        if filter_pairs_csr is not None:
-            mask = all_scores > mask_values
-            all_scores = all_scores[mask]
-            all_target_ids = all_target_ids[mask]
-            all_reco_ids = all_reco_ids[mask]
-
-        return (
-            all_target_ids,
-            all_reco_ids,
-            all_scores,
-        )
+        pass
 
     def _get_scorer(
         self, distance: Distance
     ) -> tp.Tuple[tp.Callable[[torch.Tensor, torch.Tensor], torch.Tensor], bool]:
         """Return scorer and higher_is_better flag"""
-        if distance == Distance.DOT:
-            return self._dot_score, True
+        pass
 
-        if distance == Distance.COSINE:
-            return self._cosine_score, True
 
-        if distance == Distance.EUCLIDEAN:
-            return self._euclid_score, False
 
-        raise NotImplementedError(f"distance {distance} is not supported")  # pragma: no cover
 
-    def _euclid_score(self, user_embs: torch.Tensor, item_embs: torch.Tensor) -> torch.Tensor:
-        return torch.cdist(user_embs.unsqueeze(0), item_embs.unsqueeze(0)).squeeze(0)
-
-    def _cosine_score(self, user_embs: torch.Tensor, item_embs: torch.Tensor) -> torch.Tensor:
-        user_embs = user_embs / torch.max(
-            torch.norm(user_embs, p=2, dim=1).unsqueeze(dim=1), self.epsilon_cosine_dist.to(user_embs)
-        )
-        item_embs = item_embs / torch.max(
-            torch.norm(item_embs, p=2, dim=1).unsqueeze(dim=1), self.epsilon_cosine_dist.to(user_embs)
-        )
-
-        return user_embs @ item_embs.T
-
-    def _dot_score(self, user_embs: torch.Tensor, item_embs: torch.Tensor) -> torch.Tensor:
-        return user_embs @ item_embs.T
-
-    def _normalize_tensor(
-        self,
-        tensor: tp.Union[np.ndarray, sparse.csr_matrix, torch.Tensor],
-    ) -> torch.Tensor:
-        if isinstance(tensor, sparse.csr_matrix):
-            tensor = tensor.toarray()
-
-        if isinstance(tensor, np.ndarray):
-            tensor = torch.from_numpy(tensor)
-
-        if self.dtype is not None:
-            tensor = tensor.to(self.dtype)
-
-        return tensor

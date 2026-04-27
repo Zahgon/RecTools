@@ -66,8 +66,7 @@ class ClassificationMetric(DebiasableMetrikAtK):
         float
             Value of metric (average between users).
         """
-        per_user = self.calc_per_user(reco, interactions, catalog)
-        return per_user.mean()
+        pass
 
     def calc_per_user(self, reco: pd.DataFrame, interactions: pd.DataFrame, catalog: Catalog) -> pd.Series:
         """
@@ -87,14 +86,7 @@ class ClassificationMetric(DebiasableMetrikAtK):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        is_debiased = False
-        if self.debias_config is not None:
-            interactions = debias_interactions(interactions, self.debias_config)
-            is_debiased = True
-
-        self._check(reco, interactions=interactions)
-        confusion_df = make_confusions(reco, interactions, self.k)
-        return self.calc_per_user_from_confusion_df(confusion_df, catalog, is_debiased)
+        pass
 
     def calc_from_confusion_df(self, confusion_df: pd.DataFrame, catalog: Catalog, is_debiased: bool = False) -> float:
         """
@@ -117,8 +109,7 @@ class ClassificationMetric(DebiasableMetrikAtK):
         float
             Value of metric (average between users).
         """
-        per_user = self.calc_per_user_from_confusion_df(confusion_df, catalog, is_debiased)
-        return per_user.mean()
+        pass
 
     def calc_per_user_from_confusion_df(
         self, confusion_df: pd.DataFrame, catalog: Catalog, is_debiased: bool = False
@@ -143,10 +134,7 @@ class ClassificationMetric(DebiasableMetrikAtK):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        self._check_debias(is_debiased, obj_name="confusion_df")
-        if TN not in confusion_df:
-            confusion_df[TN] = len(catalog) - self.k - confusion_df[FN]
-        return self._calc_per_user_from_confusion_df(confusion_df, catalog).rename(None)
+        pass
 
     def _calc_per_user_from_confusion_df(self, confusion_df: pd.DataFrame, catalog: Catalog) -> pd.Series:
         raise NotImplementedError()
@@ -184,8 +172,7 @@ class SimpleClassificationMetric(DebiasableMetrikAtK):
         float
             Value of metric (average between users).
         """
-        per_user = self.calc_per_user(reco, interactions)
-        return per_user.mean()
+        pass
 
     def calc_per_user(self, reco: pd.DataFrame, interactions: pd.DataFrame) -> pd.Series:
         """
@@ -203,14 +190,7 @@ class SimpleClassificationMetric(DebiasableMetrikAtK):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        is_debiased = False
-        if self.debias_config is not None:
-            interactions = debias_interactions(interactions, self.debias_config)
-            is_debiased = True
-
-        self._check(reco, interactions=interactions)
-        confusion_df = make_confusions(reco, interactions, self.k)
-        return self.calc_per_user_from_confusion_df(confusion_df, is_debiased)
+        pass
 
     def calc_from_confusion_df(self, confusion_df: pd.DataFrame, is_debiased: bool = False) -> float:
         """
@@ -231,8 +211,7 @@ class SimpleClassificationMetric(DebiasableMetrikAtK):
         float
             Value of metric (average between users).
         """
-        per_user = self.calc_per_user_from_confusion_df(confusion_df, is_debiased)
-        return per_user.mean()
+        pass
 
     def calc_per_user_from_confusion_df(self, confusion_df: pd.DataFrame, is_debiased: bool = False) -> pd.Series:
         """
@@ -253,8 +232,7 @@ class SimpleClassificationMetric(DebiasableMetrikAtK):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        self._check_debias(is_debiased, obj_name="confusion_df")
-        return self._calc_per_user_from_confusion_df(confusion_df).rename(None)
+        pass
 
     def _calc_per_user_from_confusion_df(self, confusion_df: pd.DataFrame) -> pd.Series:
         raise NotImplementedError()
@@ -287,9 +265,6 @@ class Precision(SimpleClassificationMetric):
 
     r_precision: bool = attr.ib(default=False)
 
-    def _calc_per_user_from_confusion_df(self, confusion_df: pd.DataFrame) -> pd.Series:
-        denominator = np.minimum(self.k, confusion_df[TP] + confusion_df[FN]) if self.r_precision else self.k
-        return confusion_df[TP] / denominator
 
 
 @attr.s
@@ -312,8 +287,6 @@ class Recall(SimpleClassificationMetric):
         Config with debias method parameters (iqr_coef, random_state).
     """
 
-    def _calc_per_user_from_confusion_df(self, confusion_df: pd.DataFrame) -> pd.Series:
-        return confusion_df[TP] / confusion_df[LIKED]
 
 
 @attr.s
@@ -337,9 +310,6 @@ class Accuracy(ClassificationMetric):
         Config with debias method parameters (iqr_coef, random_state).
     """
 
-    def _calc_per_user_from_confusion_df(self, confusion_df: pd.DataFrame, catalog: Catalog) -> pd.Series:
-        accuracy = (confusion_df[TP] + confusion_df[TN]) / len(catalog)
-        return accuracy
 
 
 @attr.s
@@ -372,14 +342,6 @@ class F1Beta(SimpleClassificationMetric):
 
     beta: float = attr.ib(default=1.0)
 
-    def _calc_per_user_from_confusion_df(self, confusion_df: pd.DataFrame) -> pd.Series:
-        beta_sqr = self.beta**2
-        p_k = confusion_df[TP] / self.k
-        r_k = confusion_df[TP] / confusion_df[LIKED]
-
-        f1 = (1 + beta_sqr) * p_k * r_k / (beta_sqr * p_k + r_k)
-        f1.loc[(p_k == 0.0) & (r_k == 0.0)] = 0.0
-        return f1
 
 
 @attr.s
@@ -406,16 +368,6 @@ class MCC(ClassificationMetric):
         Config with debias method parameters (iqr_coef, random_state).
     """
 
-    def _calc_per_user_from_confusion_df(self, confusion_df: pd.DataFrame, catalog: Catalog) -> pd.Series:
-        tp_ = confusion_df[TP]
-        tn_ = confusion_df[TN]
-        fp_ = confusion_df[FP]
-        fn_ = confusion_df[FN]
-        mcc_numerator = tp_ * tn_ - fp_ * fn_
-        mcc_denominator = np.sqrt((tp_ + fp_) * (tp_ + fn_) * (tn_ + fp_) * (tn_ + fn_))
-        mcc = mcc_numerator / mcc_denominator
-        mcc.loc[mcc_denominator == 0.0] = 0.0  # if denominator == 0 than numerator is also equals 0
-        return mcc
 
 
 @attr.s
@@ -435,9 +387,6 @@ class HitRate(SimpleClassificationMetric):
         Config with debias method parameters (iqr_coef, random_state).
     """
 
-    def _calc_per_user_from_confusion_df(self, confusion_df: pd.DataFrame) -> pd.Series:
-        hit_rate = (confusion_df[TP] > 0).astype(float)
-        return hit_rate
 
 
 def calc_classification_metrics(
@@ -478,26 +427,7 @@ def calc_classification_metrics(
     TypeError
         If unexpected metric is present in `metrics`.
     """
-    results = {}
-    merged_debiased = debias_for_metric_configs(metrics.values(), merged)
-
-    confusions = {}
-    for metric_name, metric in metrics.items():
-        k, debias_config = metric.k, metric.debias_config
-        confusion_task = (k, debias_config)
-        is_debiased = debias_config is not None
-        if confusion_task not in confusions:
-            confusions[confusion_task] = calc_confusions(merged=merged_debiased[debias_config], k=k)
-
-        confusion_df = confusions[confusion_task]
-        if isinstance(metric, SimpleClassificationMetric):
-            res = metric.calc_from_confusion_df(confusion_df, is_debiased=is_debiased)
-        elif isinstance(metric, ClassificationMetric):
-            if catalog is None:
-                raise ValueError(f"For calculating '{metric.__class__.__name__}' it's necessary to set `catalog`")
-            res = metric.calc_from_confusion_df(confusion_df, catalog, is_debiased=is_debiased)
-        results[metric_name] = res
-    return results
+    pass
 
 
 def calc_confusions(merged: pd.DataFrame, k: int) -> pd.DataFrame:
@@ -531,11 +461,7 @@ def calc_confusions(merged: pd.DataFrame, k: int) -> pd.DataFrame:
     FN = liked - TP
     TN = all - K - FN = left - FN = left - liked + TP
     """
-    confusion_df = merged.groupby(Columns.User)[Columns.Item].agg("size").rename(LIKED).to_frame()
-    confusion_df[TP] = merged.eval(f"__is_hit = {Columns.Rank} <= @k").groupby(Columns.User)["__is_hit"].agg("sum")
-    confusion_df[FP] = k - confusion_df[TP]
-    confusion_df[FN] = confusion_df[LIKED] - confusion_df[TP]
-    return confusion_df
+    pass
 
 
 def make_confusions(reco: pd.DataFrame, interactions: pd.DataFrame, k: int) -> pd.DataFrame:
@@ -562,6 +488,4 @@ def make_confusions(reco: pd.DataFrame, interactions: pd.DataFrame, k: int) -> p
     pd.DataFrame
         Table with columns: `Columns.User`, `LIKED`, `TP`, `FP`, `FN`.
     """
-    merged = merge_reco(reco, interactions)
-    confusion_df = calc_confusions(merged, k)
-    return confusion_df
+    pass

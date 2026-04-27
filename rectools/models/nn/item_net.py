@@ -54,7 +54,7 @@ class ItemNetBase(nn.Module):
     @property
     def device(self) -> torch.device:
         """Return ItemNet device."""
-        return next(self.parameters()).device
+        pass
 
 
 class CatFeaturesItemNet(ItemNetBase):
@@ -111,41 +111,12 @@ class CatFeaturesItemNet(ItemNetBase):
         torch.Tensor
             Item embeddings.
         """
-        item_emb_bag_inputs, item_offsets = self._get_item_inputs_offsets(items)
-        feature_embeddings_per_items = self.embedding_bag(input=item_emb_bag_inputs, offsets=item_offsets)
-        feature_embeddings_per_items = self.dropout(feature_embeddings_per_items)
-        return feature_embeddings_per_items
+        pass
 
     def _get_item_inputs_offsets(self, items: torch.Tensor) -> tp.Tuple[torch.Tensor, torch.Tensor]:
         """Get categorical item features and offsets for `items`."""
-        length_range = torch.arange(self.get_buffer("input_lengths").max().item(), device=self.device)
-        item_indexes = self.get_buffer("offsets")[items].unsqueeze(-1) + length_range
-        length_mask = length_range < self.get_buffer("input_lengths")[items].unsqueeze(-1)
-        item_emb_bag_inputs = self.get_buffer("emb_bag_inputs")[item_indexes[length_mask]]
-        item_offsets = torch.cat(
-            (torch.tensor([0], device=self.device), torch.cumsum(self.get_buffer("input_lengths")[items], dim=0)[:-1])
-        )
-        return item_emb_bag_inputs, item_offsets
+        pass
 
-    @staticmethod
-    def _warn_for_unsupported_dataset_schema(dataset_schema: DatasetSchema) -> None:
-        if dataset_schema.items.features is None:
-            explanation = """Ignoring `CatFeaturesItemNet` block because dataset doesn't contain item features."""
-            warnings.warn(explanation)
-
-        elif dataset_schema.items.features.kind == "dense":
-            explanation = """
-            Ignoring `CatFeaturesItemNet` block because dataset item features are dense and
-            one-hot-encoded categorical features were not created when constructing dataset.
-            """
-            warnings.warn(explanation)
-            return
-
-        elif len(dataset_schema.items.features.cat_feature_indices) == 0:
-            explanation = """
-            Ignoring `CatFeaturesItemNet` block because dataset item features do not contain categorical features.
-            """
-            warnings.warn(explanation)
 
     @classmethod
     def from_dataset(
@@ -167,28 +138,7 @@ class CatFeaturesItemNet(ItemNetBase):
         dropout_rate : float
             Probability of a hidden unit of item embedding to be zeroed.
         """
-        dataset_schema = DatasetSchema.model_validate(dataset.get_schema())
-        cls._warn_for_unsupported_dataset_schema(dataset_schema)
-
-        if isinstance(dataset.item_features, SparseFeatures):
-            item_cat_features = dataset.item_features.get_cat_features()
-            if item_cat_features.values.size == 0:
-                return None
-
-            emb_bag_inputs = torch.tensor(item_cat_features.values.indices, dtype=torch.long)
-            offsets = torch.tensor(item_cat_features.values.indptr, dtype=torch.long)
-            input_lengths = torch.diff(offsets, dim=0)
-            n_cat_feature_values = len(item_cat_features.names)
-
-            return cls(
-                emb_bag_inputs=emb_bag_inputs,
-                offsets=offsets[:-1],
-                input_lengths=input_lengths,
-                n_cat_feature_values=n_cat_feature_values,
-                n_factors=n_factors,
-                dropout_rate=dropout_rate,
-            )
-        return None
+        pass
 
     @classmethod
     def from_dataset_schema(
@@ -209,28 +159,12 @@ class CatFeaturesItemNet(ItemNetBase):
         dropout_rate : float
             Probability of a hidden unit of item embedding to be zeroed.
         """
-        cls._warn_for_unsupported_dataset_schema(dataset_schema)
-        features_schema = dataset_schema.items.features
-
-        if isinstance(features_schema, SparseFeaturesSchema) and len(features_schema.cat_feature_indices) > 0:
-            emb_bag_inputs = torch.randint(high=dataset_schema.items.n_hot, size=(features_schema.cat_n_stored_values,))
-            offsets = torch.randint(high=dataset_schema.items.n_hot, size=(dataset_schema.items.n_hot,))
-            input_lengths = torch.randint(high=dataset_schema.items.n_hot, size=(dataset_schema.items.n_hot,))
-            n_cat_feature_values = len(features_schema.cat_feature_indices)
-            return cls(
-                emb_bag_inputs=emb_bag_inputs,
-                offsets=offsets,
-                input_lengths=input_lengths,
-                n_cat_feature_values=n_cat_feature_values,
-                n_factors=n_factors,
-                dropout_rate=dropout_rate,
-            )
-        return None
+        pass
 
     @property
     def out_dim(self) -> int:
         """Return categorical item embedding output dimension."""
-        return int(self.embedding_bag.embedding_dim)
+        pass
 
 
 class IdEmbeddingsItemNet(ItemNetBase):
@@ -277,8 +211,7 @@ class IdEmbeddingsItemNet(ItemNetBase):
         torch.Tensor
             Item embeddings.
         """
-        item_embs = self.ids_emb(items.to(self.device))
-        return item_embs
+        pass
 
     @classmethod
     def from_dataset(
@@ -300,8 +233,7 @@ class IdEmbeddingsItemNet(ItemNetBase):
         dropout_rate : float
             Probability of a hidden unit of item embedding to be zeroed.
         """
-        n_items = dataset.item_id_map.size
-        return cls(n_factors, n_items, dropout_rate)
+        pass
 
     @classmethod
     def from_dataset_schema(
@@ -322,13 +254,12 @@ class IdEmbeddingsItemNet(ItemNetBase):
         dropout_rate : float
             Probability of a hidden unit of item embedding to be zeroed.
         """
-        n_items = dataset_schema.items.n_hot
-        return cls(n_factors, n_items, dropout_rate)
+        pass
 
     @property
     def out_dim(self) -> int:
         """Return item embedding output dimension."""
-        return self.ids_emb.embedding_dim
+        pass
 
 
 class ItemNetConstructorBase(ItemNetBase):
@@ -361,11 +292,11 @@ class ItemNetConstructorBase(ItemNetBase):
     @property
     def catalog(self) -> torch.Tensor:
         """Return tensor with elements in range [0, n_items)."""
-        return torch.arange(0, self.n_items)
+        pass
 
     def get_all_embeddings(self) -> torch.Tensor:
         """Return item embeddings."""
-        return self.forward(self.catalog)
+        pass
 
     @classmethod
     def from_dataset(
@@ -390,15 +321,7 @@ class ItemNetConstructorBase(ItemNetBase):
         item_net_block_types : sequence of `type(ItemNetBase)`
             Sequence item network block types.
         """
-        n_items = dataset.item_id_map.size
-
-        item_net_blocks: tp.List[ItemNetBase] = []
-        for item_net in item_net_block_types:
-            item_net_block = item_net.from_dataset(dataset, n_factors, dropout_rate, **kwargs)
-            if item_net_block is not None:
-                item_net_blocks.append(item_net_block)
-
-        return cls(n_items, item_net_blocks)
+        pass
 
     @classmethod
     def from_dataset_schema(
@@ -422,15 +345,7 @@ class ItemNetConstructorBase(ItemNetBase):
         item_net_block_types : sequence of `type(ItemNetBase)`
             Sequence item network block types.
         """
-        n_items = dataset_schema.items.n_hot
-
-        item_net_blocks: tp.List[ItemNetBase] = []
-        for item_net in item_net_block_types:
-            item_net_block = item_net.from_dataset_schema(dataset_schema, n_factors, dropout_rate, **kwargs)
-            if item_net_block is not None:
-                item_net_blocks.append(item_net_block)
-
-        return cls(n_items, item_net_blocks)
+        pass
 
     def forward(self, items: torch.Tensor) -> torch.Tensor:
         """Forward pass through item net blocks and aggregation of the results.
@@ -475,13 +390,9 @@ class SumOfEmbeddingsConstructor(ItemNetConstructorBase):
         torch.Tensor
             Item embeddings.
         """
-        item_embs = []
-        for idx_block in range(self.n_item_blocks):
-            item_emb = self.item_net_blocks[idx_block](items)
-            item_embs.append(item_emb)
-        return torch.sum(torch.stack(item_embs, dim=0), dim=0)
+        pass
 
     @property
     def out_dim(self) -> int:
         """Return item net constructor output dimension."""
-        return self.item_net_blocks[0].out_dim  # type: ignore[return-value]
+        pass

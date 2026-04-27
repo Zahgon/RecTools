@@ -58,8 +58,7 @@ class _RecoDQMetric(MetricAtK):
         float
             Value of metric (average between users).
         """
-        per_user = self.calc_per_user(reco)
-        return per_user.mean()
+        pass
 
     def calc_per_user(self, reco: pd.DataFrame) -> pd.Series:
         """
@@ -126,15 +125,7 @@ class SufficientReco(_RecoDQMetric):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        self._check(reco)
-        reco_k = reco.query(f"{Columns.Rank} <= @self.k")
-        all_users = reco[Columns.User].unique()
-        n_reco_per_user = reco_k.groupby(Columns.User).size().reindex(all_users, fill_value=0)
-
-        if self.deep:
-            return (n_reco_per_user / self.k).clip(upper=1)
-
-        return (n_reco_per_user >= self.k).astype("int")
+        pass
 
 
 class UnrepeatedReco(_RecoDQMetric):
@@ -186,20 +177,7 @@ class UnrepeatedReco(_RecoDQMetric):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        self._check(reco)
-
-        # Turn on Copy-on-Write and prevent `SettingWithCopyWarning`
-        with pd.option_context("mode.copy_on_write", True):
-            reco_k = reco.query(f"{Columns.Rank} <= @self.k")
-            reco_k["__unrepeated"] = ~reco_k.duplicated(subset=Columns.UserItem)
-
-            if self.deep:
-                stats = reco_k.groupby(Columns.User).agg(
-                    __n_unrepeated=("__unrepeated", "sum"), __n_reco=(Columns.User, "size")
-                )
-                return stats["__n_unrepeated"] / stats["__n_reco"]
-
-            return reco_k.groupby(Columns.User)["__unrepeated"].all().astype("int").rename(None)
+        pass
 
 
 class CoveredUsers(MetricAtK):
@@ -248,8 +226,7 @@ class CoveredUsers(MetricAtK):
         float
             Value of metric (average between users).
         """
-        per_user = self.calc_per_user(reco, interactions)
-        return per_user.mean()
+        pass
 
     def calc_per_user(self, reco: pd.DataFrame, interactions: pd.DataFrame) -> pd.Series:
         """
@@ -267,12 +244,7 @@ class CoveredUsers(MetricAtK):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        self._check(reco, interactions=interactions)
-        target_users = interactions[Columns.User].unique()
-        reco_users = np.unique(reco.loc[reco[Columns.Rank] <= self.k, Columns.User])
-        covered_users = fast_isin_for_sorted_test_elements(target_users, reco_users)
-        res = pd.Series(covered_users, index=pd.Series(target_users, name=Columns.User), dtype="int")
-        return res
+        pass
 
 
 RecoDQMetric = tp.Union[SufficientReco, UnrepeatedReco]
@@ -307,7 +279,7 @@ def calc_cross_dq_metrics(
         Dictionary where keys are the same as keys in `metrics`
         and values are metric calculation results.
     """
-    return {metric_name: metric.calc(reco, interactions) for metric_name, metric in metrics.items()}
+    pass
 
 
 def calc_reco_dq_metrics(
@@ -334,4 +306,4 @@ def calc_reco_dq_metrics(
         Dictionary where keys are the same as keys in `metrics`
         and values are metric calculation results.
     """
-    return {metric_name: metric.calc(reco) for metric_name, metric in metrics.items()}
+    pass

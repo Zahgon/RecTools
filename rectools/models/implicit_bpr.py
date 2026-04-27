@@ -42,22 +42,8 @@ BayesianPersonalizedRankingType = tp.Union[
 ]
 
 
-def _get_bpr_class(spec: tp.Any) -> tp.Any:
-    if spec in (BPR_STRING, get_class_or_function_full_path(BayesianPersonalizedRanking)):
-        return "BayesianPersonalizedRanking"
-    if isinstance(spec, str):
-        return import_object(spec)
-    return spec
 
 
-def _serialize_bpr_class(
-    cls: BayesianPersonalizedRankingType, handler: tp.Callable, info: SerializationInfo
-) -> tp.Union[None, str, AnyBayesianPersonalizedRanking]:
-    if cls in (CPUBayesianPersonalizedRanking, GPUBayesianPersonalizedRanking) or cls == "BayesianPersonalizedRanking":
-        return BPR_STRING
-    if info.mode == "json":
-        return get_class_or_function_full_path(cls)
-    return cls
 
 
 BayesianPersonalizedRankingClass = tpe.Annotated[
@@ -158,78 +144,11 @@ class ImplicitBPRWrapperModel(VectorModel[ImplicitBPRWrapperModelConfig]):
             recommend_use_gpu_ranking = isinstance(model, GPUBayesianPersonalizedRanking)
         self.recommend_use_gpu_ranking = recommend_use_gpu_ranking
 
-    @classmethod
-    def _make_config(
-        cls,
-        model: AnyBayesianPersonalizedRanking,
-        verbose: int,
-        recommend_n_threads: tp.Optional[int] = None,
-        recommend_use_gpu_ranking: tp.Optional[bool] = None,
-    ) -> ImplicitBPRWrapperModelConfig:
-        model_cls = (
-            model.__class__
-            if model.__class__ not in (CPUBayesianPersonalizedRanking, GPUBayesianPersonalizedRanking)
-            else "BayesianPersonalizedRanking"
-        )
 
-        inner_model_config = {
-            "cls": model_cls,
-            "factors": model.factors,
-            "learning_rate": model.learning_rate,
-            "dtype": None,
-            "regularization": model.regularization,
-            "iterations": model.iterations,
-            "verify_negative_samples": model.verify_negative_samples,
-            "random_state": model.random_state,
-        }
-        if isinstance(model, GPUBayesianPersonalizedRanking):  # pragma: no cover
-            inner_model_config["use_gpu"] = True
-        else:
-            inner_model_config.update(
-                {
-                    "use_gpu": False,
-                    "dtype": model.dtype,
-                    "num_threads": model.num_threads,
-                }
-            )
 
-        return ImplicitBPRWrapperModelConfig(
-            cls=cls,
-            model=tp.cast(BayesianPersonalizedRankingConfig, inner_model_config),
-            verbose=verbose,
-            recommend_n_threads=recommend_n_threads,
-            recommend_use_gpu_ranking=recommend_use_gpu_ranking,
-        )
 
-    def _get_config(self) -> ImplicitBPRWrapperModelConfig:
-        return self._config
 
-    @classmethod
-    def _from_config(cls, config: ImplicitBPRWrapperModelConfig) -> tpe.Self:
-        inner_model_params = deepcopy(config.model)
-        inner_model_cls = inner_model_params.pop("cls", BayesianPersonalizedRanking)
-        inner_model_cls = tp.cast(tp.Callable, inner_model_cls)
-        if inner_model_cls == BPR_STRING:
-            inner_model_cls = BayesianPersonalizedRanking
-        model = inner_model_cls(**inner_model_params)
-        return cls(
-            model=model,
-            verbose=config.verbose,
-            recommend_n_threads=config.recommend_n_threads,
-            recommend_use_gpu_ranking=config.recommend_use_gpu_ranking,
-        )
 
-    def _fit(self, dataset: Dataset) -> None:
-        self.model = deepcopy(self._model)
-
-        ui_csr = dataset.get_user_item_matrix(include_weights=True).astype(np.float32)
-        self.model.fit(ui_csr, show_progress=self.verbose > 0)
-
-    def _get_users_factors(self, dataset: Dataset) -> Factors:
-        return Factors(get_users_vectors(self.model))
-
-    def _get_items_factors(self, dataset: Dataset) -> Factors:
-        return Factors(get_items_vectors(self.model))
 
     def get_vectors(self) -> tp.Tuple[np.ndarray, np.ndarray]:
         """
@@ -241,9 +160,7 @@ class ImplicitBPRWrapperModel(VectorModel[ImplicitBPRWrapperModelConfig]):
             User and item vectors.
             Shapes are (n_users, n_factors) and (n_items, n_factors).
         """
-        if not self.is_fitted:
-            raise NotFittedError(self.__class__.__name__)
-        return get_users_vectors(self.model), get_items_vectors(self.model)
+        pass
 
 
 def get_users_vectors(model: AnyBayesianPersonalizedRanking) -> np.ndarray:
@@ -260,9 +177,7 @@ def get_users_vectors(model: AnyBayesianPersonalizedRanking) -> np.ndarray:
     np.ndarray
         User vectors.
     """
-    if isinstance(model, GPUBayesianPersonalizedRanking):  # pragma: no cover
-        return model.user_factors.to_numpy()
-    return model.user_factors
+    pass
 
 
 def get_items_vectors(model: AnyBayesianPersonalizedRanking) -> np.ndarray:
@@ -279,6 +194,4 @@ def get_items_vectors(model: AnyBayesianPersonalizedRanking) -> np.ndarray:
     np.ndarray
         Item vectors.
     """
-    if isinstance(model, GPUBayesianPersonalizedRanking):  # pragma: no cover
-        return model.item_factors.to_numpy()
-    return model.item_factors
+    pass

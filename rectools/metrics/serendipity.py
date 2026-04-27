@@ -142,44 +142,8 @@ class Serendipity(MetricAtK):
         -------
         SerendipityFitted
         """
-        cls._check(reco, interactions=interactions, prev_interactions=prev_interactions)
+        pass
 
-        recommendations = reco.loc[reco[Columns.Rank] <= k_max]
-
-        recommendations_ = pd.merge(
-            recommendations,
-            interactions[[Columns.User, Columns.Item]],
-            how="left",
-            indicator=True,
-        )
-        recommendations_["is_relevant"] = np.where(recommendations_["_merge"] == "both", 1, 0)
-
-        n_items = len(catalog)
-        item_popularity_ranks = cls._get_item_popularity_ranks(prev_interactions)
-        recommendations_["rank_pop"] = recommendations_[Columns.Item].map(item_popularity_ranks)
-
-        recommendations_["proba_user"] = (n_items + 1 - recommendations_[Columns.Rank]) / n_items
-        recommendations_["proba_any_user"] = np.where(
-            recommendations_["rank_pop"].notnull(),
-            (n_items + 1 - recommendations_["rank_pop"]) / n_items,
-            0.0,  # zero probability for cold items
-        )
-        recommendations_["proba_diff"] = np.maximum(
-            recommendations_["proba_user"] - recommendations_["proba_any_user"], 0.0
-        )
-        recommendations_["serendipity"] = recommendations_["proba_diff"] * recommendations_["is_relevant"]
-
-        serendipity_values = recommendations_[[Columns.User, Columns.Rank, "serendipity"]]
-        users = recommendations[Columns.User].unique()
-
-        return SerendipityFitted(serendipity_values, users)
-
-    @staticmethod
-    def _get_item_popularity_ranks(interactions: pd.DataFrame) -> pd.Series:
-        item_interaction_counts = interactions[Columns.Item].value_counts()
-        counts_unique = item_interaction_counts.unique()
-        count_rank_mapping = pd.Series(index=counts_unique, data=np.arange(len(counts_unique)) + 1)
-        return item_interaction_counts.map(count_rank_mapping)
 
     def calc_per_user_from_fitted(self, fitted: SerendipityFitted) -> pd.Series:
         """
@@ -197,12 +161,7 @@ class Serendipity(MetricAtK):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        serendipity_at_k = (
-            fitted.serendipity_values.loc[fitted.serendipity_values[Columns.Rank] <= self.k]
-            .groupby(Columns.User)["serendipity"]
-            .agg("mean")
-        )
-        return serendipity_at_k.reindex(fitted.users).rename(None)
+        pass
 
     def calc(
         self,
@@ -231,8 +190,7 @@ class Serendipity(MetricAtK):
         float
             Value of metric (average between users).
         """
-        per_user = self.calc_per_user(reco, interactions, prev_interactions, catalog)
-        return per_user.mean()
+        pass
 
     def calc_from_fitted(self, fitted: SerendipityFitted) -> float:
         """
@@ -250,8 +208,7 @@ class Serendipity(MetricAtK):
         float
             Value of metric (average between users).
         """
-        per_user = self.calc_per_user_from_fitted(fitted)
-        return per_user.mean()
+        pass
 
     def calc_per_user(
         self,
@@ -280,8 +237,7 @@ class Serendipity(MetricAtK):
         pd.Series
             Values of metric (index - user id, values - metric value for every user).
         """
-        fitted = self.fit(reco, interactions, prev_interactions, catalog, k_max=self.k)
-        return self.calc_per_user_from_fitted(fitted)
+        pass
 
 
 SerendipityMetric = Serendipity
@@ -321,13 +277,4 @@ def calc_serendipity_metrics(
         Dictionary where keys are the same as keys in `metrics`
         and values are metric calculation results.
     """
-    results = {}
-
-    serendipity_metrics: tp.Dict[str, Serendipity] = select_by_type(metrics, Serendipity)
-    if serendipity_metrics:
-        k_max = max(metric.k for metric in serendipity_metrics.values())
-        fitted = Serendipity.fit(reco, interactions, prev_interactions, catalog, k_max)
-        for name, metric in serendipity_metrics.items():
-            results[name] = metric.calc_from_fitted(fitted)
-
-    return results
+    pass

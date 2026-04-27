@@ -123,54 +123,10 @@ class PureSVDModel(VectorModel[PureSVDModelConfig]):
         self.user_factors: np.ndarray
         self.item_factors: np.ndarray
 
-    def _get_config(self) -> PureSVDModelConfig:
-        return PureSVDModelConfig(
-            cls=self.__class__,
-            factors=self.factors,
-            tol=self.tol,
-            maxiter=self.maxiter,
-            random_state=self.random_state,
-            use_gpu=self._use_gpu,
-            verbose=self.verbose,
-            recommend_n_threads=self.recommend_n_threads,
-            recommend_use_gpu_ranking=self.recommend_use_gpu_ranking,
-        )
 
-    @classmethod
-    def _from_config(cls, config: PureSVDModelConfig) -> tpe.Self:
-        return cls(
-            factors=config.factors,
-            tol=config.tol,
-            maxiter=config.maxiter,
-            random_state=config.random_state,
-            use_gpu=config.use_gpu,
-            verbose=config.verbose,
-            recommend_n_threads=config.recommend_n_threads,
-            recommend_use_gpu_ranking=config.recommend_use_gpu_ranking,
-        )
 
-    def _fit(self, dataset: Dataset) -> None:  # type: ignore
-        ui_csr = dataset.get_user_item_matrix(include_weights=True)
 
-        if self.use_gpu:  # pragma: no cover
-            ui_csr = cp_csr_matrix(ui_csr)
-            # To prevent IndexError, we need to subtract 1 from factors
-            u, sigma, vt = cupy_svds(ui_csr.toarray(), k=self.factors - 1, tol=self.tol, maxiter=self.maxiter)
-            u = u.get()
-            self.item_factors = (cp.diag(sigma) @ vt).T.get()
-        else:
-            u, sigma, vt = svds(
-                ui_csr, k=self.factors, tol=self.tol, maxiter=self.maxiter, random_state=self.random_state
-            )
-            self.item_factors = (np.diag(sigma) @ vt).T
 
-        self.user_factors = u
-
-    def _get_users_factors(self, dataset: Dataset) -> Factors:
-        return Factors(self.user_factors)
-
-    def _get_items_factors(self, dataset: Dataset) -> Factors:
-        return Factors(self.item_factors)
 
     def get_vectors(self) -> tp.Tuple[np.ndarray, np.ndarray]:
         """
@@ -182,6 +138,4 @@ class PureSVDModel(VectorModel[PureSVDModelConfig]):
             User and item embeddings.
             Shapes are (n_users, n_factors) and (n_items, n_factors).
         """
-        if not self.is_fitted:
-            raise NotFittedError(self.__class__.__name__)
-        return self.user_factors, self.item_factors
+        pass
